@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>毫米波雷达跟踪算法学习手册</title>
+<style>
+@page {
+  size: A4;
+  margin: 20mm 18mm 18mm 18mm;
+  @bottom-center { content: counter(page); font-size: 9pt; color: #666; }
+}
+* { box-sizing: border-box; }
+body {
+  font-family: "Microsoft YaHei", "SimSun", "Songti SC", serif;
+  font-size: 10.5pt;
+  line-height: 1.62;
+  color: #111;
+  max-width: 100%;
+  margin: 0 auto;
+}
+h1.part {
+  font-size: 20pt;
+  page-break-before: always;
+  border-bottom: 2px solid #222;
+  padding-bottom: 8px;
+  margin-top: 24px;
+}
+h2.chapter {
+  font-size: 15pt;
+  border-bottom: 1px solid #888;
+  padding-bottom: 4px;
+  margin-top: 22px;
+  page-break-after: avoid;
+}
+h3 { font-size: 12.5pt; margin-top: 16px; page-break-after: avoid; }
+h4 { font-size: 11pt; margin-top: 12px; page-break-after: avoid; }
+p { margin: 7px 0; text-align: justify; }
+strong { font-weight: 700; }
+code {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 9.5pt;
+  background: #f2f2f2;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+pre.code {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 9pt;
+  line-height: 1.45;
+  background: #f7f7f7;
+  border: 1px solid #ccc;
+  border-left: 3px solid #888;
+  padding: 8px 10px;
+  margin: 8px 0 12px 0;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 10px 0 14px 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #999;
+  padding: 5px 7px;
+  text-align: left;
+  vertical-align: top;
+}
+th { background: #eee; font-weight: 700; }
+ul, ol { margin: 6px 0 10px 0; padding-left: 24px; }
+li { margin: 3px 0; }
+blockquote {
+  border-left: 3px solid #aaa;
+  background: #fafafa;
+  margin: 10px 0;
+  padding: 6px 12px;
+  color: #333;
+}
+hr { border: none; border-top: 1px solid #ccc; margin: 18px 0; }
+nav.toc {
+  page-break-after: always;
+  font-size: 10pt;
+}
+nav.toc h2 { border-bottom: 2px solid #222; padding-bottom: 6px; }
+nav.toc ol { list-style: decimal; }
+nav.toc li { margin: 2px 0; }
+nav.toc a { color: #111; text-decoration: none; }
+a { color: #111; }
+@media screen {
+  body { background: #fff; padding: 24px; max-width: 900px; }
+  h1.part:first-of-type { page-break-before: auto; }
+}
+</style>
+</head>
+<body>
+<nav class="toc"><h2>目录</h2><ol>
+<li style="margin-left:0px"><a href="#sec-1">毫米波雷达跟踪算法学习手册</a></li>
+<li style="margin-left:16px"><a href="#sec-2">点迹聚类、数据关联与卡尔曼滤波：原理、推导与工程实现</a></li>
+<li style="margin-left:16px"><a href="#sec-3">前言：这本手册讲什么</a></li>
+<li style="margin-left:32px"><a href="#sec-4">阅读路线</a></li>
+<li style="margin-left:32px"><a href="#sec-5">符号约定</a></li>
+<li style="margin-left:0px"><a href="#sec-6">第一篇 估计理论基础</a></li>
+<li style="margin-left:16px"><a href="#sec-7">第 1 章 数学基础：从概率到递归估计</a></li>
+<li style="margin-left:32px"><a href="#sec-8">1.1 随机变量、期望与协方差</a></li>
+<li style="margin-left:32px"><a href="#sec-9">1.2 三种估计准则</a></li>
+<li style="margin-left:32px"><a href="#sec-10">1.3 高斯分布的关键性质</a></li>
+<li style="margin-left:32px"><a href="#sec-11">1.4 贝叶斯递归估计框架</a></li>
+<li style="margin-left:32px"><a href="#sec-12">1.5 状态空间模型</a></li>
+<li style="margin-left:16px"><a href="#sec-13">第 2 章 卡尔曼滤波器：完整推导</a></li>
+<li style="margin-left:32px"><a href="#sec-14">2.1 一维直观例子</a></li>
+<li style="margin-left:32px"><a href="#sec-15">2.2 多维问题设定</a></li>
+<li style="margin-left:32px"><a href="#sec-16">2.3 预测步</a></li>
+<li style="margin-left:32px"><a href="#sec-17">2.4 卡尔曼增益的严格推导</a></li>
+<li style="margin-left:32px"><a href="#sec-18">2.5 协方差更新的四种形式</a></li>
+<li style="margin-left:32px"><a href="#sec-19">2.6 完整算法流程</a></li>
+<li style="margin-left:32px"><a href="#sec-20">2.7 性质与直觉</a></li>
+<li style="margin-left:32px"><a href="#sec-21">2.8 发散的原因与对策</a></li>
+<li style="margin-left:16px"><a href="#sec-22">第 3 章 过程噪声建模与状态空间模型</a></li>
+<li style="margin-left:32px"><a href="#sec-23">3.1 匀速（CV）模型的 Q 推导</a></li>
+<li style="margin-left:32px"><a href="#sec-27">3.2 匀加速（CA）模型</a></li>
+<li style="margin-left:32px"><a href="#sec-28">3.3 Singer 模型与机动目标</a></li>
+<li style="margin-left:32px"><a href="#sec-29">3.4 离散化方法</a></li>
+<li style="margin-left:32px"><a href="#sec-30">3.5 参数整定经验</a></li>
+<li style="margin-left:0px"><a href="#sec-31">第二篇 非线性估计与扩展卡尔曼滤波</a></li>
+<li style="margin-left:16px"><a href="#sec-32">第 4 章 当系统不再是线性的</a></li>
+<li style="margin-left:32px"><a href="#sec-33">4.1 非线性问题出在哪里</a></li>
+<li style="margin-left:32px"><a href="#sec-34">4.2 一阶泰勒展开</a></li>
+<li style="margin-left:32px"><a href="#sec-35">4.3 EKF 完整方程</a></li>
+<li style="margin-left:32px"><a href="#sec-36">4.4 雷达极坐标量测的雅可比逐项推导</a></li>
+<li style="margin-left:32px"><a href="#sec-37">4.5 EKF 的偏差与一致性问题</a></li>
+<li style="margin-left:32px"><a href="#sec-38">4.6 迭代 EKF（IEKF）</a></li>
+<li style="margin-left:32px"><a href="#sec-39">4.7 无迹卡尔曼滤波（UKF）</a></li>
+<li style="margin-left:32px"><a href="#sec-40">4.8 粒子滤波简介</a></li>
+<li style="margin-left:32px"><a href="#sec-41">4.8.1 MATLAB 实现：ukfPolar.m 与 pfPolar.m</a></li>
+<li style="margin-left:32px"><a href="#sec-42">4.8.2 实测对比：EKF / UKF / PF</a></li>
+<li style="margin-left:32px"><a href="#sec-43">4.9 非线性滤波方法选择指南</a></li>
+<li style="margin-left:0px"><a href="#sec-44">第三篇 聚类：从点迹到目标量测</a></li>
+<li style="margin-left:16px"><a href="#sec-45">第 5 章 聚类算法全景</a></li>
+<li style="margin-left:32px"><a href="#sec-46">5.1 聚类要解决的问题</a></li>
+<li style="margin-left:32px"><a href="#sec-47">5.2 K-means：最基础的划分聚类</a></li>
+<li style="margin-left:32px"><a href="#sec-48">5.3 高斯混合模型（GMM）与 EM 算法</a></li>
+<li style="margin-left:32px"><a href="#sec-49">5.4 DBSCAN：基于密度的聚类</a></li>
+<li style="margin-left:32px"><a href="#sec-55">5.5 雷达极坐标 DBSCAN 的归一化距离</a></li>
+<li style="margin-left:32px"><a href="#sec-56">5.6 从簇到等效量测</a></li>
+<li style="margin-left:32px"><a href="#sec-57">5.7 OPTICS 与 HDBSCAN</a></li>
+<li style="margin-left:32px"><a href="#sec-58">5.8 其他聚类方法速览</a></li>
+<li style="margin-left:32px"><a href="#sec-59">5.9 聚类质量的评估</a></li>
+<li style="margin-left:0px"><a href="#sec-60">第四篇 数据关联：把量测分给航迹</a></li>
+<li style="margin-left:16px"><a href="#sec-61">第 6 章 数据关联</a></li>
+<li style="margin-left:32px"><a href="#sec-62">6.1 问题定义</a></li>
+<li style="margin-left:32px"><a href="#sec-63">6.2 门限技术：先筛掉不可能的组合</a></li>
+<li style="margin-left:32px"><a href="#sec-64">6.3 最近邻方法</a></li>
+<li style="margin-left:32px"><a href="#sec-65">6.4 匈牙利算法：最优一对一关联</a></li>
+<li style="margin-left:32px"><a href="#sec-66">6.5 概率数据关联：PDA 与 JPDA</a></li>
+<li style="margin-left:32px"><a href="#sec-67">6.6 MHT 与 PMBM：更复杂的多目标关联</a></li>
+<li style="margin-left:32px"><a href="#sec-68">6.7 航迹管理</a></li>
+<li style="margin-left:0px"><a href="#sec-69">第五篇 系统集成：完整处理链</a></li>
+<li style="margin-left:16px"><a href="#sec-70">第 7 章 把各个环节串起来</a></li>
+<li style="margin-left:32px"><a href="#sec-71">7.1 完整流程图</a></li>
+<li style="margin-left:32px"><a href="#sec-72">7.2 FMCW 量测模型（补充推导）</a></li>
+<li style="margin-left:32px"><a href="#sec-73">7.3 伪速度的偏差与可观测性</a></li>
+<li style="margin-left:32px"><a href="#sec-74">7.4 仿真设置</a></li>
+<li style="margin-left:32px"><a href="#sec-75">7.5 实测结果</a></li>
+<li style="margin-left:32px"><a href="#sec-76">7.6 评估指标</a></li>
+<li style="margin-left:0px"><a href="#sec-77">第六篇 工程实现</a></li>
+<li style="margin-left:16px"><a href="#sec-78">第 8 章 从 MATLAB 到嵌入式</a></li>
+<li style="margin-left:32px"><a href="#sec-79">8.1 计算量分析</a></li>
+<li style="margin-left:32px"><a href="#sec-80">8.2 数值稳定性</a></li>
+<li style="margin-left:32px"><a href="#sec-81">8.3 定点化考量</a></li>
+<li style="margin-left:32px"><a href="#sec-82">8.4 常见坑与排查</a></li>
+<li style="margin-left:32px"><a href="#sec-83">8.5 扩展方向</a></li>
+<li style="margin-left:16px"><a href="#sec-84">附录 A：代码与文档对照表</a></li>
+<li style="margin-left:16px"><a href="#sec-85">附录 B：常用公式速查</a></li>
+<li style="margin-left:16px"><a href="#sec-86">附录 C：参考资料</a></li>
+</ol></nav>
+
+<h1 id="sec-1" class="part">毫米波雷达跟踪算法学习手册</h1>
+<h2 id="sec-2" class="chapter">点迹聚类、数据关联与卡尔曼滤波：原理、推导与工程实现</h2>
+<blockquote>版本：2026-12-01 配套代码：<code>main_demo.m</code> 及 <code>src/</code> 目录下的全部函数 阅读方式：公式采用纯 ASCII 写法（与 MATLAB 语法习惯一致），在 MATLAB 编辑器、记事本、任意 Markdown 预览器中均可正常阅读；配套的 <code>.html</code> 文件按 A4 排版，可直接打印。</blockquote>
+<hr/>
+<h2 id="sec-3" class="chapter">前言：这本手册讲什么</h2>
+<p>毫米波雷达输出的是一帧一帧的&quot;点迹&quot;（detection / point cloud）：每个点包含斜距 r、方位角 theta、径向速度 vr，以及可选的信噪比。点迹不是目标：一个真实目标会产生多个散射点，杂波会产生虚假点，点迹之间没有天然的身份对应关系。要把点迹变成&quot;稳定的目标航迹&quot;，必须经过四个环节：</p>
+<ol><li><strong>聚类（clustering）</strong>：把属于同一目标的散射点归为一簇，同时把杂波标为噪声；</li><li><strong>状态估计（estimation）</strong>：用卡尔曼滤波（KF / EKF）从带噪声的量测中估计目标的位置、速度；</li><li><strong>数据关联（data association）</strong>：决定&quot;这一帧的哪个簇对应哪条航迹&quot;；</li><li><strong>航迹管理（track management）</strong>：航迹的起始、确认、维持与删除。</li></ol>
+<p>这四个环节互相耦合：聚类质量决定量测质量，量测协方差决定卡尔曼增益与关联门限，关联正确性决定滤波器会不会被杂波带偏。只懂其中一个环节，调试时就会束手无策——比如航迹丢了，到底是 DBSCAN 参数不对，还是门限太紧，还是 Q 太小跟不上机动？本手册的目标是把这条链路上的每个环节讲透，并给出可以照着做的设计与整定方法。</p>
+<h3 id="sec-4" class="">阅读路线</h3>
+<ul><li>想理解滤波器本质：第 1、2、3 章（数学基础 + KF 完整推导 + 过程噪声）。</li><li>想理解非线性量测怎么处理：第 4 章（EKF/UKF/粒子滤波）。</li><li>想理解点迹怎么变成量测：第 5 章（聚类）。</li><li>想理解&quot;哪个点给哪条航迹&quot;：第 6 章（关联）。</li><li>想直接对照代码：第 7、8 章（系统集成与工程实现）。</li></ul>
+<h3 id="sec-5" class="">符号约定</h3>
+<table><thead><tr><th>符号</th><th>含义</th></tr></thead><tbody><tr><td>x</td><td>状态向量（列向量），本手册中 x = [px, py, vx, vy]^T</td></tr><tr><td>z</td><td>量测向量，本手册中 z = [r, theta, vr]^T</td></tr><tr><td>F</td><td>状态转移矩阵</td></tr><tr><td>H</td><td>量测矩阵 / 量测函数的雅可比</td></tr><tr><td>Q</td><td>过程噪声协方差</td></tr><tr><td>R</td><td>量测噪声协方差</td></tr><tr><td>P</td><td>状态估计误差协方差</td></tr><tr><td>S</td><td>新息协方差</td></tr><tr><td>K</td><td>卡尔曼增益</td></tr><tr><td>nu</td><td>新息（innovation / residual）</td></tr><tr><td>w, v</td><td>过程噪声、量测噪声</td></tr><tr><td>p(x)</td><td>概率密度函数</td></tr><tr><td>E[x]</td><td>期望</td></tr><tr><td>Cov(x)</td><td>协方差</td></tr><tr><td>tr(A)</td><td>矩阵的迹</td></tr><tr><td>^T</td><td>转置</td></tr><tr><td>^(-1)</td><td>逆</td></tr><tr><td>d/dx</td><td>导数 / 偏导</td></tr><tr><td>sum_i</td><td>求和</td></tr><tr><td>int</td><td>积分</td></tr><tr><td>~=</td><td>约等于</td></tr><tr><td>N(mu, Sigma)</td><td>均值为 mu、协方差为 Sigma 的高斯分布</td></tr><tr><td>chi^2(m)</td><td>自由度为 m 的卡方分布</td></tr></tbody></table>
+<hr/>
+<h1 id="sec-6" class="part">第一篇 估计理论基础</h1>
+<h2 id="sec-7" class="chapter">第 1 章 数学基础：从概率到递归估计</h2>
+<h3 id="sec-8" class="">1.1 随机变量、期望与协方差</h3>
+<p>随机向量 x 的期望（均值）与协方差定义为</p>
+<pre class="code">E[x]       = int x p(x) dx
+Cov(x)     = E[(x - E[x])(x - E[x])^T]
+           = E[xx^T] - E[x] E[x]^T</pre>
+<p>协方差矩阵的对角线是各分量的方差，非对角线是分量间的协方差。协方差矩阵永远是对称半正定的。两个随机向量 x、y 的互协方差为</p>
+<pre class="code">Cov(x,y) = E[(x - E[x])(y - E[y])^T]</pre>
+<p>独立必然导致互协方差为零，但互协方差为零不一定独立（除非联合高斯）。这个区别在滤波里很关键：卡尔曼滤波只用到二阶矩（协方差），所以即使噪声非高斯，KF 仍是&quot;最佳线性无偏估计&quot;（BLUE），但不是全局最优估计。</p>
+<h3 id="sec-9" class="">1.2 三种估计准则</h3>
+<p>设待估量为 x，观测为 z，估计量为 xhat(z)。</p>
+<p><strong>（1）最小均方误差估计 MMSE</strong></p>
+<pre class="code">minimize E[(x - xhat)^T (x - xhat)]</pre>
+<p>最优解是条件期望：</p>
+<pre class="code">xhat_MMSE = E[x | z]</pre>
+<p>这是理论上的最优估计，但一般难以解析求出。</p>
+<p><strong>（2）最大后验估计 MAP</strong></p>
+<pre class="code">xhat_MAP = arg max_x p(x | z)
+         = arg max_x p(z | x) p(x)</pre>
+<p>MAP 把先验 p(x) 纳入优化，适合有先验信息的场景。当 p(x|z) 是高斯时，MAP = MMSE。</p>
+<p><strong>（3）最大似然估计 ML</strong></p>
+<pre class="code">xhat_ML = arg max_x p(z | x)</pre>
+<p>ML 不使用先验，等价于假设先验是均匀分布。在卡尔曼滤波的更新步中，如果取先验为 N(xhat(-), P(-))，MAP 估计就给出卡尔曼更新公式——这是理解 KF 本质的一条重要路径。</p>
+<p><strong>（4）最小二乘视角</strong></p>
+<p>如果不想引入概率，可以直接最小化加权残差平方和：</p>
+<pre class="code">J(x) = (z - H x)^T R^(-1) (z - H x) + (x - xhat(-))^T P(-)^(-1) (x - xhat(-))</pre>
+<p>第一项惩罚量测残差，第二项惩罚偏离先验预测。对 x 求导并置零即可得到与 KF 相同的解。这说明卡尔曼滤波本质上是&quot;带先验约束的加权最小二乘的递归实现&quot;。</p>
+<h3 id="sec-10" class="">1.3 高斯分布的关键性质</h3>
+<p>多元高斯密度：</p>
+<pre class="code">p(x) = (2pi)^(-n/2) |Sigma|^(-1/2)
+       exp( -0.5 (x - mu)^T Sigma^(-1) (x - mu) )</pre>
+<p>性质 1：线性变换保持高斯性。若 x ~ N(mu, Sigma)，则 A x + b ~ N(A mu + b, A Sigma A^T)。这是卡尔曼预测步能保持高斯分布的根本原因。</p>
+<p>性质 2：联合高斯的边缘与条件都是高斯。若</p>
+<pre class="code">[x; y] ~ N( [mux; muy], [Sxx Sxy; Syx Syy] )</pre>
+<p>则条件分布为</p>
+<pre class="code">p(x|y) = N( mux + Sxy Syy^(-1) (y - muy),
+            Sxx - Sxy Syy^(-1) Syx )</pre>
+<p>把 x 看作状态、y 看作量测、mux = xhat(-)、muy = H xhat(-)，并令 Sxy = P(-) H^T、Syy = H P(-) H^T + R = S，条件均值就是</p>
+<pre class="code">xhat(+) = xhat(-) + P(-) H^T S^(-1) (z - H xhat(-))</pre>
+<p>这正是卡尔曼更新。条件协方差就是</p>
+<pre class="code">P(+) = P(-) - P(-) H^T S^(-1) H P(-)</pre>
+<p><strong>结论：卡尔曼滤波就是高斯联合分布的条件化运算。</strong> 记住这一点，后面所有变体（EKF、UKF、信息滤波）都只是在处理&quot;如何得到高斯近似&quot;这一步。</p>
+<p>性质 3：马氏距离。定义</p>
+<pre class="code">d^2(x, mu) = (x - mu)^T Sigma^(-1) (x - mu)</pre>
+<p>对 n 维高斯，d^2 服从自由度 n 的卡方分布。这个结论是数据关联门限的理论基础（见第 6.2 节）。</p>
+<h3 id="sec-11" class="">1.4 贝叶斯递归估计框架</h3>
+<p>设状态演化与量测为</p>
+<pre class="code">x_k = f(x_(k-1)) + w_(k-1)
+z_k = h(x_k) + v_k</pre>
+<p>贝叶斯滤波给出后验密度的递归：</p>
+<pre class="code">预测（Chapman-Kolmogorov）：
+p(x_k | z_(1:k-1)) = int p(x_k | x_(k-1)) p(x_(k-1) | z_(1:k-1)) dx_(k-1)
+
+更新（贝叶斯公式）：
+p(x_k | z_(1:k)) = p(z_k | x_k) p(x_k | z_(1:k-1)) / p(z_k | z_(1:k-1))</pre>
+<p>这个递归是精确的，但对一般非线性/非高斯系统无法解析求解。各种滤波器都是它的近似：</p>
+<ul><li>KF：线性 + 高斯，后验保持高斯，递归精确；</li><li>EKF：局部线性化，后验近似高斯；</li><li>UKF：无迹变换近似高斯传播；</li><li>粒子滤波：用样本集合近似密度。</li></ul>
+<h3 id="sec-12" class="">1.5 状态空间模型</h3>
+<p>状态空间模型由两部分组成：</p>
+<pre class="code">状态方程（过程模型）：x_k = F x_(k-1) + w_(k-1)
+量测方程：z_k = H x_k + v_k</pre>
+<p>假设：</p>
+<pre class="code">E[w_k] = 0,  E[w_k w_j^T] = Q_k delta(k-j)
+E[v_k] = 0,  E[v_k v_j^T] = R_k delta(k-j)
+E[w_k v_j^T] = 0</pre>
+<p>delta(k-j) 是 Kronecker delta，表示不同时刻的噪声互不相关（白噪声）。协方差 Q、R 的选取直接决定滤波器行为：Q 代表&quot;对模型的信任程度&quot;，R 代表&quot;对量测的信任程度&quot;。</p>
+<hr/>
+<h2 id="sec-13" class="chapter">第 2 章 卡尔曼滤波器：完整推导</h2>
+<h3 id="sec-14" class="">2.1 一维直观例子</h3>
+<p>先不看矩阵。设目标做匀速运动，位置 p、速度 v：</p>
+<pre class="code">p_k = p_(k-1) + T v_(k-1)
+v_k = v_(k-1)</pre>
+<p>假设我们用两个独立传感器分别测量位置，得到 z1、z2，噪声方差分别为 s1^2、s2^2。最优融合是加权平均：</p>
+<pre class="code">p_hat = (s2^2 z1 + s1^2 z2) / (s1^2 + s2^2)</pre>
+<p>即&quot;噪声小的权重大&quot;。融合后的方差为</p>
+<pre class="code">s_hat^2 = s1^2 s2^2 / (s1^2 + s2^2)</pre>
+<p>比任何一个单独传感器的方差都小。卡尔曼滤波做的就是这件事：把&quot;预测值&quot;（带方差 P(-)）和&quot;量测值&quot;（带方差 R）按精度加权融合。卡尔曼增益 K 就是权重。</p>
+<p>一维标量情况下：</p>
+<pre class="code">K  = P(-) / (P(-) + R)
+xhat(+) = xhat(-) + K (z - xhat(-))
+P(+) = (1 - K) P(-)</pre>
+<p>从这个式子可以直接读出直觉：</p>
+<ul><li>当 R 很小（量测很准），K -&gt; 1，估计几乎完全相信量测；</li><li>当 P(-) 很小（预测很准），K -&gt; 0，估计几乎完全相信预测；</li><li>融合后的方差 P(+) 永远小于 P(-) 和 R。</li></ul>
+<h3 id="sec-15" class="">2.2 多维问题设定</h3>
+<pre class="code">x_k = F x_(k-1) + w_(k-1),   w ~ N(0, Q)
+z_k = H x_k + v_k,           v ~ N(0, R)</pre>
+<p>已知 k-1 时刻后验 (xhat(k-1|k-1), P(k-1|k-1))，求 k 时刻后验。</p>
+<h3 id="sec-16" class="">2.3 预测步</h3>
+<p>由线性变换性质（第 1.3 节性质 1）：</p>
+<pre class="code">xhat(k|k-1) = F xhat(k-1|k-1)
+P(k|k-1)  = F P(k-1|k-1) F^T + Q</pre>
+<p>第一式是状态外推，第二式中 Q 的加入反映了&quot;经过一个采样周期后不确定性增加&quot;。</p>
+<h3 id="sec-17" class="">2.4 卡尔曼增益的严格推导</h3>
+<p>设真值为 x，预测误差为</p>
+<pre class="code">e(-) = x - xhat(-)</pre>
+<p>其协方差为 P(-)。设更新为线性形式</p>
+<pre class="code">xhat(+) = xhat(-) + K (z - H xhat(-))</pre>
+<p>其中 z = H x + v。代入得更新误差</p>
+<pre class="code">e(+) = x - xhat(+)
+     = x - xhat(-) - K (H x + v - H xhat(-))
+     = (I - K H) e(-) - K v</pre>
+<p>因为 e(-) 与 v 互不相关，更新协方差为</p>
+<pre class="code">P(+) = (I - K H) P(-) (I - K H)^T + K R K^T</pre>
+<p>展开：</p>
+<pre class="code">P(+) = P(-) - K H P(-) - P(-) H^T K^T
+     + K (H P(-) H^T + R) K^T</pre>
+<p>记 S = H P(-) H^T + R（新息协方差），则</p>
+<pre class="code">P(+) = P(-) - K H P(-) - P(-) H^T K^T + K S K^T</pre>
+<p>要找使估计误差最小的 K。以 tr(P(+)) 为准则（均方误差之和），对 K 求导。利用矩阵求导公式：</p>
+<pre class="code">d tr(A K B) / dK = A^T B^T
+d tr(K S K^T) / dK = 2 K S       （S 对称）</pre>
+<p>有</p>
+<pre class="code">d tr(P(+)) / dK = -2 (H P(-))^T + 2 P(-) H^T + 2 K S
+                = -2 P(-) H^T + 2 K S</pre>
+<p>令其为零：</p>
+<pre class="code">K S = P(-) H^T
+=&gt;  K = P(-) H^T S^(-1) = P(-) H^T (H P(-) H^T + R)^(-1)</pre>
+<p>这就是卡尔曼增益。</p>
+<p>把最优 K 代回 P(+) 的表达式：</p>
+<pre class="code">K S K^T = P(-) H^T S^(-1) S S^(-1) H P(-) = P(-) H^T S^(-1) H P(-)</pre>
+<p>所以</p>
+<pre class="code">P(+) = P(-) - P(-) H^T S^(-1) H P(-) - P(-) H^T S^(-1) H P(-) + P(-) H^T S^(-1) H P(-)
+     = P(-) - P(-) H^T S^(-1) H P(-)
+     = (I - K H) P(-)</pre>
+<p>注意最后一步成立是因为 K H P(-) = P(-) H^T S^(-1) H P(-)。</p>
+<h3 id="sec-18" class="">2.5 协方差更新的四种形式</h3>
+<p>实际实现中，P(+) 有几种等价写法，各有用途：</p>
+<p><strong>（1）简化形式</strong></p>
+<pre class="code">P(+) = (I - K H) P(-)</pre>
+<p>最省运算，但只有在 K 精确最优时才严格对称/正定。</p>
+<p><strong>（2）Joseph 形式</strong></p>
+<pre class="code">P(+) = (I - K H) P(-) (I - K H)^T + K R K^T</pre>
+<p>计算量稍大，但即使 K 有数值误差也保持对称正定。定点实现必须用这个形式。本项目的 <code>ekfUpdatePolar.m</code> 用的就是 Joseph 形式。</p>
+<p><strong>（3）信息形式</strong></p>
+<pre class="code">P(+)^(-1) = P(-)^(-1) + H^T R^(-1) H</pre>
+<p>信息形式在量测维数高、状态维数低时更高效，也是分布式滤波的基础。</p>
+<p><strong>（4）平方根形式</strong></p>
+<pre class="code">P(+) = S(+) S(+)^T   （直接维护 Cholesky 因子 S）</pre>
+<p>用 QR 分解或 Cholesky 更新直接维护因子，数值稳定性最好，适合长周期运行或定点 DSP。</p>
+<h3 id="sec-19" class="">2.6 完整算法流程</h3>
+<pre class="code">初始化：xhat(0|0), P(0|0)
+
+对 k = 1, 2, ...：
+  预测：
+    xhat(k|k-1) = F xhat(k-1|k-1)
+    P(k|k-1)  = F P(k-1|k-1) F^T + Q
+
+  更新：
+    nu = z_k - H xhat(k|k-1)                   % 新息
+    S  = H P(k|k-1) H^T + R                    % 新息协方差
+    K  = P(k|k-1) H^T S^(-1)                   % 增益
+    xhat(k|k) = xhat(k|k-1) + K nu             % 状态更新
+    P(k|k)  = (I-KH) P(k|k-1) (I-KH)^T + K R K^T   % Joseph</pre>
+<p>新息 nu 的物理意义：量测带来的&quot;新信息&quot;。如果模型完全正确，nu 应该是零均值白噪声，协方差为 S。这是滤波器一致性检验（NIS 检验）的基础。</p>
+<h3 id="sec-20" class="">2.7 性质与直觉</h3>
+<p><strong>（1）增益的极限行为</strong></p>
+<pre class="code">R -&gt; 0  =&gt;  K -&gt; H^(-1)  =&gt;  状态被量测完全确定
+P(-) -&gt; 0 =&gt;  K -&gt; 0     =&gt;  量测被忽略</pre>
+<p><strong>（2）信息守恒</strong></p>
+<p>每帧量测带来的信息量是 H^T R^(-1) H；先验信息是 P(-)^(-1)；后验信息是两者之和。卡尔曼滤波是线性的信息累积过程。</p>
+<p><strong>（3）新息白化</strong></p>
+<p>若滤波器调参正确，新息序列 nu_k 应当是零均值白噪声，且归一化新息平方</p>
+<pre class="code">NIS_k = nu_k^T S_k^(-1) nu_k</pre>
+<p>应服从自由度等于量测维数的卡方分布。若 NIS 持续偏大，说明 R 低估或模型失配；持续偏小说明 R 高估。这是比 RMSE 更实用的在线诊断工具。</p>
+<h3 id="sec-21" class="">2.8 发散的原因与对策</h3>
+<p>卡尔曼滤波发散（估计协方差越来越小但实际误差越来越大）的常见原因：</p>
+<ol><li><strong>Q 低估</strong>：模型认为目标不动，实际目标机动 -&gt; P 收缩到很小，滤波器拒绝量测；</li><li><strong>R 低估</strong>：过于相信量测，增益过大，噪声被当成信号；</li><li><strong>数值误差</strong>：P 失去正定性（用 Joseph 形式或平方根滤波解决）；</li><li><strong>模型错误</strong>：状态维度不够（比如漏了加速度）。</li></ol>
+<p>对策：加大 Q（过程噪声 &quot;fudge factor&quot;）、使用 IMM 多模型、有限记忆滤波、平方根实现。</p>
+<hr/>
+<h2 id="sec-22" class="chapter">第 3 章 过程噪声建模与状态空间模型</h2>
+<h3 id="sec-23" class="">3.1 匀速（CV）模型的 Q 推导</h3>
+<p>这是全书最容易出错的一节，我们把它彻底讲清楚。</p>
+<h4 id="sec-24" class="">3.1.1 连续时间模型与噪声的两种物理假设</h4>
+<p>匀速运动的状态方程（二维）：</p>
+<pre class="code">xdot(t) = A x(t) + G w(t)</pre>
+<pre class="code">        [ 0 0 1 0 ]          [ 0 0 ]
+A  =    [ 0 0 0 1 ]    G =   [ 0 0 ]
+        [ 0 0 0 0 ]          [ 1 0 ]
+        [ 0 0 0 0 ]          [ 0 1 ]</pre>
+<p>状态 x = [px, py, vx, vy]^T，即 pdot = v，vdot = w(t)。这里 w(t) 的单位是加速度（m/s^2）。</p>
+<p>关键问题：<strong>w(t) 是连续时间的白噪声，其&quot;强度&quot;用什么参数描述？</strong> 白噪声的功率谱密度是常数，记 E[w(t) w(tau)^T] = q I_2 delta(t - tau)，q 的量纲是 m^2/s^3。这里 q 不是&quot;加速度方差&quot;，而是&quot;加速度噪声的谱密度&quot;——它的数值依赖于时间单位（把时间从秒改成毫秒，q 的数值会变 1000 倍）。这是很多工程实现里最容易忽略的量纲陷阱。</p>
+<p><strong>（1）离散化状态转移</strong></p>
+<p>因为 A^2 = 0（幂零矩阵），矩阵指数可以截断：</p>
+<pre class="code">F = exp(AT) = I + AT =
+    [ 1 0 T 0 ]
+    [ 0 1 0 T ]
+    [ 0 0 1 0 ]
+    [ 0 0 0 1 ]</pre>
+<p><strong>（2）连续白噪声加速度（CWA）模型的 Q</strong></p>
+<p>离散时间状态方程：</p>
+<pre class="code">x_k = F x_(k-1) + int_0^T F(u) G w(t-u) du</pre>
+<p>噪声项的位置分量是 int_0^T u w(t-u) du（因为 F(u) 的位置行 = u），速度分量是 int_0^T w(t-u) du。于是</p>
+<pre class="code">Q(1,1) = q int_0^T u^2 du = q T^3/3
+Q(1,3) = q int_0^T u du  = q T^2/2
+Q(3,3) = q int_0^T 1 du  = q T</pre>
+<p>二维情况下两个轴独立，得到标准的 CWA 过程噪声：</p>
+<pre class="code">         [ T^3/3   0    T^2/2   0   ]
+Q_CWA = q * [  0   T^3/3    0    T^2/2 ]
+         [ T^2/2   0     T      0   ]
+         [   0   T^2/2    0     T   ]</pre>
+<p>这是文献里 CV 模型的经典形式（Bar-Shalom 书中称为 continuous white noise acceleration 模型）。</p>
+<h4 id="sec-25" class="">3.1.2 为什么本项目用 T^4/4 形式</h4>
+<p>本项目 <code>ekfPredict.m</code> 使用的是：</p>
+<pre class="code">         [ T^4/4   0    T^3/2   0   ]
+Q_Used = q * [  0   T^4/4   0    T^3/2 ]
+         [ T^3/2   0    T^2     0   ]
+         [   0   T^3/2   0     T^2  ]</pre>
+<p>它对应另一种物理假设：<strong>分段常加速度（piecewise constant acceleration）</strong>，即加速度在每个采样周期内是常值 a_k，但不同周期之间独立：</p>
+<pre class="code">p_k = p_(k-1) + v_(k-1) T + 0.5 a_k T^2
+v_k = v_(k-1) + a_k T</pre>
+<p>噪声进入向量 G_d = [0.5 T^2, 0.5 T^2, T, T]^T（按 [px, py, vx, vy] 排列，两个轴独立），于是</p>
+<pre class="code">Q = q G_d G_d^T  展开后每个 2x2 块为：
+位置-位置块：q T^4/4 * I_2
+位置-速度块：q T^3/2 * I_2
+速度-速度块：q T^2 * I_2</pre>
+<p>即得到上面的 Q_Used 形式（对角块耦合被省略，这是常见的简化）。它也可以理解为&quot;加速度随机游走&quot;模型：加速度本身被建模为随机游走过程，位置误差随时间按 T^2 增长。</p>
+<h4 id="sec-26" class="">3.1.3 两种形式的关系与选择</h4>
+<p>两种形式的本质差别是<strong>对加速度相关性假设不同</strong>：</p>
+<table><thead><tr><th>模型</th><th>物理假设</th><th>Q(1,1)</th><th>适用场景</th></tr></thead><tbody><tr><td>CWA（连续白加速度）</td><td>加速度是白噪声，时刻间不相关</td><td>q T^3/3</td><td>目标加速度变化剧烈、无记忆</td></tr><tr><td>PCA（分段常加速度）</td><td>加速度每周期常值、周期间独立</td><td>q T^4/4</td><td>加速度有短时相关性</td></tr></tbody></table>
+<p>数值差别：对 T = 0.1 s、sqrt(q) = 0.6：</p>
+<pre class="code">CWA：位置过程噪声标准差 = sqrt(q T^3/3) = 0.011 m
+PCA：位置过程噪声标准差 = sqrt(q T^4/4) = 0.003 m</pre>
+<p>二者相差约 3.7 倍。<strong>但这个差别可以通过整定 q 完全吸收</strong>：把 PCA 模型的 q 增大 11 倍，就等价于 CWA 模型。所以工程上不必纠结用哪个形式，原则是：</p>
+<ol><li>选定一个形式后<strong>保持不变</strong>，避免推导、代码、文档三者不一致；</li><li>q 的数值必须和所选形式配套标定，换形式就要重新调 q；</li><li>用 NIS 检验（第 2.7 节）在线验证 Q 是否合适。</li></ol>
+<p>本项目采用 PCA 形式（T^4/4），并在 <code>算法推导.md</code> 中给出对应推导，代码与文档一致。如果你后续改为 CWA 形式，记得同步修改 <code>ekfPredict.m</code> 中的 Q 矩阵，并重新整定 <code>cfg.qAcc</code>。</p>
+<h3 id="sec-27" class="">3.2 匀加速（CA）模型</h3>
+<p>状态 x = [px, py, vx, vy, ax, ay]^T：</p>
+<pre class="code">        [ 0 0 1 0 0 0 ]
+        [ 0 0 0 1 0 0 ]
+A  =    [ 0 0 0 0 1 0 ]
+        [ 0 0 0 0 0 1 ]
+        [ 0 0 0 0 0 0 ]
+        [ 0 0 0 0 0 0 ]</pre>
+<p>F = exp(AT) 由泰勒展开得到（A^3 = 0）：</p>
+<pre class="code">F = [ 1 0 T 0 T^2/2   0  ]
+    [ 0 1 0 T   0   T^2/2 ]
+    [ 0 0 1 0   T     0  ]
+    [ 0 0 0 1   0     T  ]
+    [ 0 0 0 0   1     0  ]
+    [ 0 0 0 0   0     1  ]</pre>
+<p>Q 矩阵可由 int_0^T F(u) G q G^T F(u)^T du 数值计算得到，工程上通常直接查表或用符号工具生成。</p>
+<h3 id="sec-28" class="">3.3 Singer 模型与机动目标</h3>
+<p>Singer 模型把加速度建模为一阶马尔可夫过程：</p>
+<pre class="code">adot = -a/tau + w(t)</pre>
+<p>tau 是机动时间常数（典型 10-60 s），加速度相关时间反映了目标机动的持续性。离散化后：</p>
+<pre class="code">a_k = exp(-T/tau) a_(k-1) + w_k</pre>
+<p>Singer 模型的优点是用一个参数 tau 描述&quot;目标会保持机动多久&quot;，比纯白噪声模型更贴近真实目标。缺点是需要额外调 tau 和加速度方差。</p>
+<h3 id="sec-29" class="">3.4 离散化方法</h3>
+<p>连续系统 xdot = A x + B u 的离散化：</p>
+<pre class="code">F = expm(A T)
+Q = int_0^T expm(A u) B Q_c B^T expm(A u)^T du</pre>
+<p>对于低维矩阵，可以用泰勒展开或解析公式；高维系统用数值积分。MATLAB 中可用 <code>c2d</code>（Control System Toolbox），本项目坚持 base MATLAB，所以直接用解析形式。</p>
+<h3 id="sec-30" class="">3.5 参数整定经验</h3>
+<table><thead><tr><th>参数</th><th>取小了</th><th>取大了</th><th>整定起点</th></tr></thead><tbody><tr><td>q（过程噪声）</td><td>跟不上机动，航迹滞后、发散</td><td>跟踪抖动，噪声被放大</td><td>sqrt(q) = 0.5-2 m/s^2（CV）</td></tr><tr><td>R（量测噪声）</td><td>增益过大，航迹抖动</td><td>增益过小，响应迟缓</td><td>由传感器标定给出，宁大勿小</td></tr><tr><td>P(0)</td><td>起航阶段过度相信初值</td><td>起航阶段震荡</td><td>用 G R G^T + 附加不确定度</td></tr></tbody></table>
+<p><strong>关键原则</strong>：Q 和 R 的相对比例决定滤波器行为，绝对值只影响收敛速度。调参时先固定 R（由传感器决定），再调 Q。</p>
+<hr/>
+<h1 id="sec-31" class="part">第二篇 非线性估计与扩展卡尔曼滤波</h1>
+<h2 id="sec-32" class="chapter">第 4 章 当系统不再是线性的</h2>
+<h3 id="sec-33" class="">4.1 非线性问题出在哪里</h3>
+<p>现实中的量测几乎都是非线性的。雷达量测是极坐标 (r, theta, vr)，状态是笛卡尔 (px, py, vx, vy)，二者之间的变换包含 sqrt 和 atan2，是非线性的。声呐、视觉、红外同样如此。</p>
+<p>如果强行用线性 KF：</p>
+<pre class="code">z = H x + v       （线性假设）</pre>
+<p>就无法描述真实的非线性关系。更麻烦的是：<strong>高斯分布经过非线性变换后不再是高斯分布</strong>。例如 x ~ N(mu, sigma^2)，取 y = x^2，则 y 服从非中心的卡方分布，不再是高斯。这意味着贝叶斯滤波的&quot;高斯闭合性&quot;被破坏——后验不再是高斯，无法用均值和协方差完整描述。</p>
+<p>所有非线性滤波方法都在解决同一个问题：<strong>如何用一个高斯分布去近似非高斯的真实后验</strong>。不同方法只是近似方式不同：</p>
+<ul><li>EKF：在预测点做一阶泰勒展开（局部线性化）；</li><li>UKF：用一组确定性采样点（sigma points）捕捉分布的高阶矩；</li><li>粒子滤波：用随机样本直接表示密度，不假设高斯。</li></ul>
+<h3 id="sec-34" class="">4.2 一阶泰勒展开</h3>
+<p>设非线性量测函数为</p>
+<pre class="code">z = h(x) + v</pre>
+<p>在预测状态 xhat(-) 处展开：</p>
+<pre class="code">h(x) ~= h(xhat(-)) + H (x - xhat(-))</pre>
+<p>其中 H 是 h 在 xhat(-) 处计算的雅可比矩阵：</p>
+<pre class="code">H(i,j) = d h_i / d x_j  | x = xhat(-)</pre>
+<p>代入后，量测方程在局部变成线性的：</p>
+<pre class="code">z - h(xhat(-)) ~= H (x - xhat(-)) + v</pre>
+<p>左边就是新息 nu。于是可以套用线性 KF 的更新公式。</p>
+<h3 id="sec-35" class="">4.3 EKF 完整方程</h3>
+<p><strong>预测</strong>：</p>
+<pre class="code">xhat(k|k-1) = f(xhat(k-1|k-1))        （非线性状态转移）
+P(k|k-1)  = F P(k-1|k-1) F^T + Q      （F 是 f 的雅可比，在当前状态处计算）</pre>
+<p>注意与线性 KF 的差别：状态预测用 f 直接算，协方差预测用雅可比 F 线性化。</p>
+<p><strong>更新</strong>：</p>
+<pre class="code">nu = z - h(xhat(k|k-1))               （角度要做 wrap_pi）
+H  = dh/dx | x = xhat(k|k-1)
+S  = H P(k|k-1) H^T + R
+K  = P(k|k-1) H^T S^(-1)
+xhat(k|k) = xhat(k|k-1) + K nu
+P(k|k)  = (I - K H) P(k|k-1) (I - K H)^T + K R K^T</pre>
+<h3 id="sec-36" class="">4.4 雷达极坐标量测的雅可比逐项推导</h3>
+<p>这是本项目的核心公式，也是最容易写错的地方。完整推导一遍。</p>
+<p><strong>状态与量测</strong>：</p>
+<pre class="code">x = [px, py, vx, vy]^T
+z = [r, theta, vr]^T</pre>
+<p><strong>量测函数</strong>：</p>
+<pre class="code">r     = sqrt(px^2 + py^2)
+theta = atan2(py, px)
+vr    = (px vx + py vy) / r</pre>
+<p>第三行是径向速度的物理定义：速度向量 v 在视线方向单位向量 er = (px, py)/r 上的投影。</p>
+<p><strong>雅可比 H 的推导</strong>：</p>
+<p>记 r^2 = px^2 + py^2，则</p>
+<pre class="code">d r / d px = px / r
+d r / d py = py / r
+d r / d vx = 0
+d r / d vy = 0</pre>
+<p>角度的偏导由 atan2 的求导公式给出：</p>
+<pre class="code">d theta / d px = -py / r^2
+d theta / d py =  px / r^2
+d theta / d vx = 0
+d theta / d vy = 0</pre>
+<p>径向速度最复杂。先写成 vr = (px vx + py vy) * r^(-1)。对 px 求偏导，用乘积法则和链式法则：</p>
+<pre class="code">d vr / d px = vx * r^(-1) + (px vx + py vy) * d(r^(-1))/d px
+            = vx / r - (px vx + py vy) * (1/r^2) * (px/r)
+            = vx / r - vr * px / r^2</pre>
+<p>同理：</p>
+<pre class="code">d vr / d py = vy / r - vr * py / r^2
+d vr / d vx = px / r
+d vr / d vy = py / r</pre>
+<p><strong>最终的雅可比矩阵</strong>：</p>
+<pre class="code">        [ px/r            py/r            0      0    ]
+H  =    [ -py/r^2         px/r^2          0      0    ]
+        [ vx/r-vr*px/r^2  vy/r-vr*py/r^2  px/r  py/r ]</pre>
+<p>代码中的 <code>polarMeasJacobian.m</code> 与此完全一致，并用有限差分法独立校验过（最大误差 2e-9）。</p>
+<p><strong>奇点处理</strong>：当 r 接近 0 时，theta 和 vr 的雅可比趋于无穷（除以 r^2）。代码中加了 r &gt;= 10^(-3) 的下限保护。目标几乎永远不会正好在雷达原点，所以这个保护只是防御性的。</p>
+<p><strong>新息的角度环绕</strong>：theta 的量测值在 [-pi, pi)，预测值也可能跨边界。直接相减会得到接近 2pi 的假残差。必须用</p>
+<pre class="code">nu_theta = wrap_pi(z_theta - h_theta(xhat(-)))</pre>
+<p>wrap_pi 的实现只需要一行：mod(x + pi, 2*pi) - pi。</p>
+<h3 id="sec-37" class="">4.5 EKF 的偏差与一致性问题</h3>
+<p>EKF 的近似是一阶的，这带来几个已知问题：</p>
+<p><strong>（1）线性化误差</strong>：如果非线性很强、初始误差很大，在错误点线性化会导致滤波器发散。解决方法是迭代 EKF（IEKF）。</p>
+<p><strong>（2）协方差低估</strong>：EKF 忽略了二阶及以上项，通常会低估真实误差协方差。表现为 NIS 偏大、门限拒绝正确量测。工程上的对策是给 R 或 Q 加一点&quot;裕量&quot;。</p>
+<p><strong>（3）可观测性导致的虚假收敛</strong>：某些状态下（比如目标沿视线方向运动、角度不变），切向速度不可观测，EKF 可能给出过于自信的错误估计。这不是算法 bug，而是信息本身的缺失（见第 7.2 节）。</p>
+<p><strong>（4）不同坐标系给出不同结果</strong>：在极坐标做量测更新 vs 先转成笛卡尔再做线性 KF，结果不同。极坐标更新更符合传感器物理，但雅可比更复杂；笛卡尔转换简单，但会引入转换偏差。本项目的选择是极坐标 DBSCAN + 极坐标 EKF 更新，保持量测空间一致。</p>
+<h3 id="sec-38" class="">4.6 迭代 EKF（IEKF）</h3>
+<p>EKF 只在预测点线性化一次。IEKF 在更新步内部迭代多次：</p>
+<pre class="code">xhat_0 = xhat(-)
+for i = 0, 1, ..., N-1:
+    H_i = dh/dx | x = xhat_i
+    S_i = H_i P(-) H_i^T + R
+    K_i = P(-) H_i^T S_i^(-1)
+    xhat_(i+1) = xhat(-) + K_i [ z - h(xhat_i) - H_i (xhat(-) - xhat_i) ]
+xhat(+) = xhat_N</pre>
+<p>当非线性强、量测精度高时，IEKF 明显优于 EKF。代价是每帧多次计算雅可比。</p>
+<h3 id="sec-39" class="">4.7 无迹卡尔曼滤波（UKF）</h3>
+<p>UKF 的核心思想：<strong>近似一个高斯分布，比近似一个非线性函数更容易</strong>。</p>
+<p><strong>（1）无迹变换（Unscented Transform）</strong></p>
+<p>对 n 维状态，取 2n+1 个 sigma 点：</p>
+<pre class="code">lambda = alpha^2 (n + kappa) - n
+chi_0  = xbar
+chi_i  = xbar + ( sqrt((n + lambda) P) )_i,     i = 1..n
+chi_(i+n) = xbar - ( sqrt((n + lambda) P) )_i,  i = 1..n</pre>
+<p>权重：</p>
+<pre class="code">W_0^m   = lambda / (n + lambda)
+W_0^c   = lambda / (n + lambda) + (1 - alpha^2 + beta)
+W_i^m = W_i^c = 1 / (2 (n + lambda)),  i = 1..2n</pre>
+<p>其中 alpha 控制点的分布范围（典型 0.001-1），beta 包含分布的先验知识（高斯取 2），kappa 通常取 0。</p>
+<p><strong>（2）UKF 步骤</strong></p>
+<pre class="code">预测：
+  生成 sigma 点 chi_i
+  传播：gamma_i = f(chi_i)
+  xhat(-) = sum_i W_i^m gamma_i
+  P(-) = sum_i W_i^c (gamma_i - xhat(-))(gamma_i - xhat(-))^T + Q
+
+更新：
+  量测 sigma 点：zeta_i = h(gamma_i)
+  zbar = sum_i W_i^m zeta_i
+  S = sum_i W_i^c (zeta_i - zbar)(zeta_i - zbar)^T + R
+  C = sum_i W_i^c (gamma_i - xhat(-))(zeta_i - zbar)^T
+  K = C S^(-1)
+  xhat(+) = xhat(-) + K (z - zbar)
+  P(+) = P(-) - K S K^T</pre>
+<p><strong>（3）UKF 与 EKF 的对比</strong></p>
+<table><thead><tr><th>维度</th><th>EKF</th><th>UKF</th></tr></thead><tbody><tr><td>线性化方式</td><td>一阶雅可比</td><td>sigma 点采样</td></tr><tr><td>需要解析雅可比</td><td>是</td><td>否</td></tr><tr><td>精度</td><td>一阶</td><td>二阶（高斯输入下三阶矩）</td></tr><tr><td>计算量</td><td>较低</td><td>约 2-3 倍</td></tr><tr><td>实现难度</td><td>中等（易写错雅可比）</td><td>中等（易调错权重）</td></tr></tbody></table>
+<p>对本项目这种量测函数已知、雅可比可解析推导的场景，EKF 足够好且计算量小，更适合嵌入式实现。UKF 的价值在于雅可比难以推导或非线性极强时。</p>
+<h3 id="sec-40" class="">4.8 粒子滤波简介</h3>
+<p>粒子滤波用一组带权重的样本直接表示后验密度：</p>
+<pre class="code">p(x_k | z_(1:k)) ~= sum_i w_k^(i) delta(x - x_k^(i))</pre>
+<p>基本步骤：</p>
+<pre class="code">1. 采样：x_k^(i) ~ p(x_k | x_(k-1)^(i))
+2. 加权：w_k^(i) ~= w_(k-1)^(i) p(z_k | x_k^(i))
+3. 归一化权重
+4. 重采样：按权重复制粒子，避免退化
+5. 估计：xhat = sum_i w_i x_i</pre>
+<p>粒子滤波能处理任意非线性、非高斯系统，但计算量大，且存在粒子退化、样本贫化等问题。在雷达目标跟踪中，粒子滤波主要用于极强非线性或杂波密集的场景，常规跟踪仍以 EKF/UKF 为主。</p>
+<h3 id="sec-41" class="">4.8.1 MATLAB 实现：ukfPolar.m 与 pfPolar.m</h3>
+<p>配套代码提供两个独立函数，接口与 EKF 并列，可直接替换主链中的滤波环节：</p>
+<pre class="code">[x, P] = ukfPolar(x, P, z, R, T, qAcc, alpha, beta, kappa)
+[x, P, particles, weights] = pfPolar(particles, weights, z, R, T, qAcc, neffThresh)</pre>
+<p><strong>UKF 实现的三个要点</strong></p>
+<ol><li><strong>参数选择</strong>：默认 alpha=1, beta=2, kappa=0，此时 lambda=0，所有权重恒为正，数值最稳。常见陷阱是把 alpha 设成 0.001 这类极小值——对 n=4，lambda 会接近 -4，中心点权重 W_0^c 变成 -100 量级的负数，协方差很容易失去正定性。UKF 对参数远比 EKF 敏感。</li></ol>
+<ol><li><strong>角度对齐</strong>：sigma 点经过 h() 后，theta 可能落在 +/-pi 两端。直接求均值会把 +179 deg 和 -179 deg 平均成 0 deg，得到完全错误的预测。实现中把每个量测 sigma 点的角度搬到本帧量测附近：</li></ol>
+<pre class="code">zi(2) = z(2) + wrap_pi(zi(2) - z(2))</pre>
+<p>求完均值后，新息的角度再做一次 wrap_pi。这一步是极坐标 UKF 的核心，漏掉它滤波器会立刻发散。</p>
+<ol><li><strong>协方差</strong>：用 P(+) = P(-) - K S K^T 并强制对称化。这里没有 Joseph 形式可用（UKF 没有显式 H 矩阵）。</li></ol>
+<p><strong>PF 实现的四个要点</strong></p>
+<ol><li><strong>粒子表示</strong>：4xN 矩阵，每列一个粒子，预测步可整体向量化，避免 N 次循环。</li></ol>
+<ol><li><strong>对数域加权</strong>：权重连乘极易下溢。实现用 log-sum-exp 技巧——先累加对数似然，减去最大值后再指数化。若所有权重仍下溢，重置为均匀分布兜底。</li></ol>
+<ol><li><strong>按需重采样</strong>：有效粒子数 Neff = 1 / sum(w_i^2)。只有 Neff 低于 N/2 时才做系统重采样。每帧都重采样会加速样本贫化，反而有害。</li></ol>
+<ol><li><strong>粒子数匹配初始不确定性</strong>：初始粒子从 N(x_init, P0) 采样。P0 越大，需要的粒子数越多——这是后面实测中 PF 出问题的主要根源。</li></ol>
+<h3 id="sec-42" class="">4.8.2 实测对比：EKF / UKF / PF</h3>
+<p><code>main_compare_filters.m</code> 用同一条真值轨迹、同一组带噪量测跑三种滤波器，保证公平。20 次蒙特卡洛，每次 60 帧，跳过前 6 帧收敛期。两个场景：</p>
+<ul><li><strong>场景 A（常规）</strong>：初值偏差 [0.6, -0.5, 0.3, -0.25]，P0 位置标准差 1.5 m、速度 1.0 m/s，PF 1000 粒子；</li><li><strong>场景 B（压力）</strong>：初值偏差 [7, -6, 3.5, -2.5]，P0 位置标准差 8 m、速度 4 m/s，PF 5000 粒子。</li></ul>
+<table><thead><tr><th>场景</th><th>滤波器</th><th>位置 RMSE (m)</th><th>速度 RMSE (m/s)</th></tr></thead><tbody><tr><td>A 常规</td><td>EKF</td><td>0.0737 +/- 0.0097</td><td>0.1097</td></tr><tr><td>A 常规</td><td>UKF</td><td>0.0743 +/- 0.0098</td><td>0.1091</td></tr><tr><td>A 常规</td><td>PF</td><td>0.1098 +/- 0.0324</td><td>0.1706</td></tr><tr><td>B 压力</td><td>EKF</td><td>0.0798 +/- 0.0157</td><td>0.1712</td></tr><tr><td>B 压力</td><td>UKF</td><td>0.0764 +/- 0.0161</td><td>0.1259</td></tr><tr><td>B 压力</td><td>PF</td><td>2.5831 +/- 4.2735</td><td>1.2712</td></tr></tbody></table>
+<p><strong>怎么解读这组数字</strong></p>
+<ul><li><strong>场景 A 三者接近，EKF 性价比最高。</strong> 在 20 m 距离上，极坐标量测的非线性很弱，一阶线性化误差远小于量测噪声，UKF 的高阶精度没有用武之地，反而多花了 2-3 倍计算量；PF 还额外引入粒子采样噪声，精度最差。这就是本项目主链坚持用 EKF 的实证依据。</li></ul>
+<ul><li><strong>场景 B 中 UKF 明显更稳。</strong> 速度 RMSE 从 0.171 降到 0.126（改善约 26%），位置改善约 4%。大初值误差把滤波器推入强非线性区，EKF 在错误点线性化，协方差被低估；UKF 的 sigma 点覆盖了误差分布的真实宽度，不易陷入过度自信。这印证了第 4.5 节所述的&quot;协方差低估&quot;问题。</li></ul>
+<ul><li><strong>PF 在场景 B 严重不稳定。</strong> 平均位置 RMSE 2.58 m、标准差 4.27 m，说明部分蒙特卡洛运行直接发散。单独诊断同一场景：1000 粒子 RMSE 约 6.45 m，5000 粒子单次可到 0.56 m，但 20 次重复仍会出现发散。根因不是代码缺陷，而是标准 PF 的固有局限——初始粒子覆盖不足，加上量测似然极其尖锐（距离标准差仅 0.15 m），第一次更新就把权重集中到极少数粒子上，重采样后样本贫化，后续无法恢复。</li></ul>
+<p><strong>PF 粒子贫化的对策</strong></p>
+<pre class="code">增加粒子数（简单但计算量线性增长）
+辅助粒子滤波 / 提议分布优化（用 EKF 或 UKF 生成提议）
+Rao-Blackwellized PF（对线性子状态解析积分，降低粒子维度）
+退火 / 渐进更新（把一次强量测拆成几次弱量测）</pre>
+<p><strong>工程结论</strong>：不要因为&quot;粒子滤波理论最通用&quot;就默认选它。在初始状态估计得准、噪声近似高斯的常规跟踪里，EKF 是最优性价比解；UKF 在初始误差大或非线性强时值得切换，<code>ukfPolar.m</code> 可以直接替换主链中的 EKF 环节；PF 只在多峰后验、非高斯噪声，或有领域知识设计好提议分布时才真正划算。</p>
+<h3 id="sec-43" class="">4.9 非线性滤波方法选择指南</h3>
+<pre class="code">非线性弱、计算资源紧张    -&gt; EKF
+雅可比难推导、非线性中等   -&gt; UKF
+多峰后验、极强非线性       -&gt; 粒子滤波
+量测精度高、初始误差大     -&gt; IEKF
+目标机动                  -&gt; IMM（多模型） + EKF/UKF</pre>
+<hr/>
+<h1 id="sec-44" class="part">第三篇 聚类：从点迹到目标量测</h1>
+<h2 id="sec-45" class="chapter">第 5 章 聚类算法全景</h2>
+<h3 id="sec-46" class="">5.1 聚类要解决的问题</h3>
+<p>雷达一帧输出几十个点：一个真实目标可能产生 10 个散射点，3 个目标就是 30 个点，再加 20 个杂波点。聚类的任务是把这些点分组：同一目标的散射点归为一簇，杂波点标为噪声。</p>
+<p>雷达聚类的特殊性：</p>
+<ol><li><strong>簇数未知</strong>：不能预设&quot;一定有 3 个目标&quot;；</li><li><strong>杂波必须显式处理</strong>：不能像 K-means 那样强迫每个点都属于某个簇；</li><li><strong>量纲不一致</strong>：r（米）、theta（弧度）、vr（米/秒）的数值范围差几个数量级；</li><li><strong>点数是动态变化的</strong>：目标距离远时散射点少，近时多；</li><li><strong>实时性要求</strong>：每帧几十毫秒内完成。</li></ol>
+<h3 id="sec-47" class="">5.2 K-means：最基础的划分聚类</h3>
+<p>K-means 最小化簇内平方和：</p>
+<pre class="code">J = sum_k sum_(x_i in C_k) || x_i - mu_k ||^2</pre>
+<p>算法（Lloyd 迭代）：</p>
+<pre class="code">1. 随机选 K 个初始中心 mu_k
+2. 分配步：每个点 x_i 归入最近的中心
+3. 更新步：mu_k = 均值(C_k)
+4. 重复 2-3 直到中心不再变化</pre>
+<p><strong>优点</strong>：简单、收敛快、计算量 O(n K d)。 <strong>缺点</strong>：</p>
+<ul><li>必须预设 K；</li><li>假设簇是球形的（用欧氏距离）；</li><li>每个点都必须属于某个簇（无法处理杂波）；</li><li>对初始中心敏感，可能陷入局部最优。</li></ul>
+<p>在雷达场景里，K-means 的&quot;必须预设 K&quot;和&quot;无法标噪声&quot;是致命缺陷，所以不适合直接用于雷达点迹聚类。但它的思想（迭代优化簇中心）是很多算法的基础。</p>
+<h3 id="sec-48" class="">5.3 高斯混合模型（GMM）与 EM 算法</h3>
+<p>GMM 假设数据来自 K 个高斯分布的混合：</p>
+<pre class="code">p(x) = sum_k pi_k N(x | mu_k, Sigma_k)</pre>
+<p>其中 pi_k 是混合权重，sum pi_k = 1。参数theta = {pi_k, mu_k, Sigma_k} 用 EM 算法估计：</p>
+<p><strong>E 步（期望）</strong>：计算每个点属于各簇的后验概率（responsibility）</p>
+<pre class="code">gamma_ik = pi_k N(x_i | mu_k, Sigma_k) / sum_j pi_j N(x_i | mu_j, Sigma_j)</pre>
+<p><strong>M 步（最大化）</strong>：用 gamma_ik 更新参数</p>
+<pre class="code">N_k  = sum_i gamma_ik
+pi_k = N_k / N
+mu_k = sum_i gamma_ik x_i / N_k
+Sigma_k = sum_i gamma_ik (x_i - mu_k)(x_i - mu_k)^T / N_k</pre>
+<p><strong>与 K-means 的关系</strong>：K-means 是 GMM 的&quot;硬分配&quot;特例（gamma_ik 变成 0/1），GMM 是&quot;软分配&quot;，能描述椭球形簇。</p>
+<p><strong>在雷达中的应用</strong>：GMM 适合描述扩展目标的散射点分布（散射点通常近似高斯分布），可以用 BIC/AIC 准则自动选择簇数 K。缺点是计算量大（每帧要估计协方差矩阵），且不显式处理杂波（需要额外加一个均匀分布的&quot;杂波分量&quot;）。</p>
+<h3 id="sec-49" class="">5.4 DBSCAN：基于密度的聚类</h3>
+<p>DBSCAN（Density-Based Spatial Clustering of Applications with Noise）是本项目采用的方法。</p>
+<h4 id="sec-50" class="">5.4.1 核心概念</h4>
+<p>给定点集 D、距离度量 d、邻域半径 eps、最小点数 minPts：</p>
+<ul><li><strong>eps 邻域</strong>：N_eps(p) = { q in D | d(p,q) &lt;= eps }</li><li><strong>核心点</strong>：|N_eps(p)| &gt;= minPts</li><li><strong>边界点</strong>：在某个核心点的 eps 邻域内，但自身不是核心点</li><li><strong>噪声点</strong>：既不是核心点也不是边界点</li><li><strong>直接密度可达</strong>：q 在 N_eps(p) 内，且 p 是核心点</li><li><strong>密度可达</strong>：存在点链 p1=p, p2, ..., pn=q，每个 p_(i+1) 从 p_i 直接密度可达</li><li><strong>密度相连</strong>：存在核心点 o，使得 p 和 q 都从 o 密度可达</li><li><strong>簇</strong>：极大密度相连点集</li></ul>
+<p>一句话概括：DBSCAN 把&quot;密集相连的区域&quot;连成簇，稀疏区域的点标为噪声。</p>
+<h4 id="sec-51" class="">5.4.2 算法流程</h4>
+<pre class="code">labels[i] = 0    % 0=未访问, -1=噪声, &gt;0=簇号
+cluster_id = 0
+for i = 1..n:
+    if labels[i] != 0: continue
+    N = neighbors(i, eps)
+    if |N| &lt; minPts:
+        labels[i] = -1
+        continue
+    cluster_id += 1
+    labels[i] = cluster_id
+    seeds = N - {i}
+    while seeds 非空:
+        j = pop(seeds)
+        if labels[j] == -1:
+            labels[j] = cluster_id          % 边界点吸收
+        elif labels[j] == 0:
+            labels[j] = cluster_id
+            Nj = neighbors(j, eps)
+            if |Nj| &gt;= minPts:              % j 是核心点，继续扩展
+                seeds += Nj 中未访问/噪声且不在 seeds 中的点
+            end
+        end
+    end
+end</pre>
+<p>边界点可能被多个簇&quot;争夺&quot;，DBSCAN 的规则是先到先得（取决于遍历顺序），这对结果影响很小。</p>
+<h4 id="sec-52" class="">5.4.3 参数选择</h4>
+<p>eps：用 k-距离图（k 近邻距离排序图）找&quot;拐点&quot;。对 minPts=4，计算每个点到第 4 近邻的距离并排序，拐点处对应的距离就是 eps 的合理值。</p>
+<p>minPts：经验规则是 minPts &gt;= 维度 + 1（三维量测取 4-6）。数据越稀疏，minPts 应越大以抑制噪声。</p>
+<p>本项目的取值：eps = 1.5（归一化空间），minPts = 5。</p>
+<h4 id="sec-53" class="">5.4.4 复杂度</h4>
+<ul><li>朴素实现：预计算 n x n 距离矩阵，O(n^2) 时间和空间；</li><li>用 KD-tree / 网格哈希加速邻域查询：平均 O(n log n)；</li><li>单帧几十到几百点，O(n^2) 完全可接受。</li></ul>
+<h4 id="sec-54" class="">5.4.5 优缺点</h4>
+<p><strong>优点</strong>：不需要预设簇数；能发现任意形状的簇；显式标记噪声；对噪声鲁棒；参数少。 <strong>缺点</strong>：对 eps/minPts 敏感；密度不均匀时效果差（远处目标散射点稀疏可能被判为噪声）；高维数据效果下降（维度灾难）。</p>
+<h3 id="sec-55" class="">5.5 雷达极坐标 DBSCAN 的归一化距离</h3>
+<p>三个量纲必须归一化。距离定义：</p>
+<pre class="code">d_ij^2 = [(r_i - r_j)/sr]^2
+       + [wrap_pi(theta_i - theta_j)/stheta]^2
+       + [(vr_i - vr_j)/sv]^2</pre>
+<p>尺度参数取&quot;目标散射点典型散布的 2 倍&quot;：</p>
+<pre class="code">sr = 0.6 m, stheta = 0.02 rad, sv = 0.5 m/s</pre>
+<p>角度必须用 wrap_pi 处理 +/-pi 跨越，否则同一个目标会被切成两半。</p>
+<p><strong>为什么不用笛卡尔坐标做 DBSCAN？</strong> 在极坐标做更贴近传感器的物理分辨率：距离分辨率由带宽决定，角度分辨率由阵列孔径决定，二者独立；转换到笛卡尔后，远处的角度误差会被放大成很大的横向位置误差（r * dtheta），导致簇在远处分裂。极坐标聚类 + 极坐标 EKF 更新，保持量测空间一致，是最自然的选择。</p>
+<h3 id="sec-56" class="">5.6 从簇到等效量测</h3>
+<p>一个簇代表一个扩展目标。需要把它压缩成一个量测 (mu, R) 喂给 EKF。</p>
+<p><strong>加权质心</strong>（按 SNR 加权）：</p>
+<pre class="code">mu = sum_i (w_i z_i) / sum_i w_i
+w_i = snr_i - min(snr) + 1       （平移成正数）</pre>
+<p><strong>加权样本协方差</strong>（可靠性权重无偏估计）：</p>
+<pre class="code">S = sum_i [ w_i (z_i - mu)(z_i - mu)^T ] / [ 1 - sum_i(w_i^2) ]</pre>
+<p><strong>收缩融合</strong>：直接用 S 会低估噪声（簇内点少时尤其严重），导致关联门限过紧。所以要和雷达单次量测噪声 R0 做收缩：</p>
+<pre class="code">R = alpha S + (1 - alpha) R0
+R0 = diag(sigma_r^2, sigma_theta^2, sigma_vr^2)
+alpha = 0.6</pre>
+<p>最后做对称化和 Cholesky 正定性检查，必要时加对角加载。这样得到的 R 同时反映&quot;单次量测噪声&quot;和&quot;扩展目标散射展宽&quot;，是后续关联门限和卡尔曼增益的正确输入。</p>
+<h3 id="sec-57" class="">5.7 OPTICS 与 HDBSCAN</h3>
+<p>DBSCAN 的主要弱点是全局固定的 eps 不适用于密度不均匀的数据（雷达场景中近处目标密、远处目标疏）。两个改进方法：</p>
+<p><strong>OPTICS（Ordering Points To Identify the Clustering Structure）</strong>：</p>
+<p>不直接输出簇，而是输出一个&quot;可达性图&quot;（reachability plot）。为每个点计算 core-distance 和 reachability-distance：</p>
+<pre class="code">core_dist(p) = 到 minPts 近邻的距离
+reach_dist(p, o) = max(core_dist(o), d(p,o))</pre>
+<p>按可达性排序后，图中的&quot;谷&quot;对应簇，&quot;峰&quot;对应噪声/簇间边界。用户可以从图中选取不同 eps 得到不同粒度的聚类结果，相当于把 DBSCAN 的全局 eps 变成可变的。</p>
+<p><strong>HDBSCAN（Hierarchical DBSCAN）</strong>：</p>
+<p>在 OPTICS 的基础上构建簇的层次结构，用&quot;稳定性&quot;（stability）自动选择最优层级的簇。优点是无需手动选 eps，且能处理密度不均匀的数据。缺点是计算更复杂，实时实现难度更大。</p>
+<p>雷达应用建议：如果场景中目标距离跨度大（20-200 m），密度差异明显，可以试试 HDBSCAN；如果距离跨度不大，DBSCAN 足够。</p>
+<h3 id="sec-58" class="">5.8 其他聚类方法速览</h3>
+<table><thead><tr><th>方法</th><th>核心思想</th><th>需要预设簇数</th><th>能标噪声</th><th>适合雷达？</th></tr></thead><tbody><tr><td>K-means</td><td>最小化簇内平方和</td><td>是</td><td>否</td><td>不适合</td></tr><tr><td>GMM / EM</td><td>高斯混合的概率模型</td><td>是（可用 BIC 选）</td><td>需扩展</td><td>可用，计算量大</td></tr><tr><td>DBSCAN</td><td>密度相连</td><td>否</td><td>是</td><td>适合（本项目）</td></tr><tr><td>OPTICS</td><td>可达性排序</td><td>否</td><td>是</td><td>密度不均时更好</td></tr><tr><td>HDBSCAN</td><td>层次密度聚类</td><td>否</td><td>是</td><td>效果最好，最复杂</td></tr><tr><td>层次聚类</td><td>自底向上合并</td><td>否（需切树）</td><td>否</td><td>不适合实时</td></tr><tr><td>谱聚类</td><td>图切割 + 特征向量</td><td>是</td><td>否</td><td>计算量大，不适合</td></tr></tbody></table>
+<h3 id="sec-59" class="">5.9 聚类质量的评估</h3>
+<p>内部指标（无需真值）：</p>
+<ul><li><strong>轮廓系数（silhouette）</strong>：衡量簇内紧密度与簇间分离度，取值 [-1, 1]，越大越好；</li><li><strong>Calinski-Harabasz 指数</strong>：簇间方差与簇内方差之比，越大越好；</li><li><strong>Davies-Bouldin 指数</strong>：簇间相似度，越小越好。</li></ul>
+<p>在仿真中更直接的做法：统计每个目标散射点被正确聚到同一簇的比例（聚类准确率），以及杂波被误判为簇内点的比例（虚警率）。本项目的实测结果是 3 个目标全部正确聚类，杂波全部标记为噪声。</p>
+<hr/>
+<h1 id="sec-60" class="part">第四篇 数据关联：把量测分给航迹</h1>
+<h2 id="sec-61" class="chapter">第 6 章 数据关联</h2>
+<h3 id="sec-62" class="">6.1 问题定义</h3>
+<p>经过聚类和滤波预测后，我们面对两个集合：</p>
+<ul><li>M 条已存在的航迹，每条有预测量测 zhat_m 和新息协方差 S_m；</li><li>N 个本帧量测（簇质心）z_n。</li></ul>
+<p>关联要回答：<strong>哪个量测来自哪条航迹？</strong> 难点在于：</p>
+<ol><li>量测数 M 和 N 不相等（目标可能漏检，杂波会产生额外量测）；</li><li>量测没有标签，不知道来自哪个目标；</li><li>杂波和真回波在统计上相似；</li><li>目标密集时，一个航迹的预测门限内可能有多个量测。</li></ol>
+<p>关联错误是跟踪系统失效的主要原因：一个错误的关联可能把航迹&quot;拽&quot;到杂波上，然后彻底跟丢。</p>
+<h3 id="sec-63" class="">6.2 门限技术：先筛掉不可能的组合</h3>
+<p><strong>（1）为什么需要门限</strong></p>
+<p>对每条航迹和每个量测，计算它们&quot;相容&quot;的程度。如果某个量测离航迹预测太远，直接排除，不参与后续关联。这既减少计算量，也避免误关联。</p>
+<p><strong>（2）矩形门（最简单的门）</strong></p>
+<p>对每个量测维度设独立阈值：</p>
+<pre class="code">|z_i - zhat_i| &lt;= g_i,  i = 1..dim(z)</pre>
+<p>例如距离偏差不超过 2 m、角度偏差不超过 0.05 rad、速度偏差不超过 1 m/s。优点是简单直观；缺点是各维独立假设忽略了维度间的相关性，且门是矩形的，会包含实际不可能的角落组合。</p>
+<p><strong>（3）椭球门与马氏距离</strong></p>
+<p>考虑新息 nu = z - zhat 服从 N(0, S)，定义马氏距离平方：</p>
+<pre class="code">d^2 = nu^T S^(-1) nu</pre>
+<p>由第 1.3 节性质 3，d^2 服从自由度 m = dim(z) 的卡方分布。给定置信概率 P（如 0.99），门限 gamma = chi2inv(P, m)，接受准则：</p>
+<pre class="code">d^2 &lt;= gamma</pre>
+<p>几何上，d^2 = gamma 是一个以 zhat 为中心、形状由 S 决定的椭球面。S 的特征向量决定椭球主轴方向，特征值决定各轴长度。<strong>椭球门自动考虑了维度间的相关性和各维的尺度差异</strong>，比矩形门更合理。</p>
+<p><strong>（4）卡方门限数值表</strong></p>
+<table><thead><tr><th>自由度 m</th><th>P = 0.95</th><th>P = 0.99</th></tr></thead><tbody><tr><td>1</td><td>3.841</td><td>6.635</td></tr><tr><td>2</td><td>5.991</td><td>9.210</td></tr><tr><td><strong>3</strong></td><td><strong>7.815</strong></td><td><strong>11.345</strong></td></tr><tr><td>4</td><td>9.488</td><td>13.277</td></tr><tr><td>5</td><td>11.070</td><td>15.086</td></tr><tr><td>6</td><td>12.592</td><td>16.812</td></tr></tbody></table>
+<p>本项目量测维数 m = 3，取 P = 0.99，门限 11.345。</p>
+<p><strong>（5）门限大小的权衡</strong></p>
+<ul><li>门限太小：正确量测可能被拒绝，航迹因缺量测而外推，误差累积；</li><li>门限太大：杂波进入关联，可能把航迹带偏；</li><li>经验：从 0.99 开始，根据虚警率调整；密集杂波场景可放宽到 0.995。</li></ul>
+<p><strong>（6）门限的体积与杂波密度</strong></p>
+<p>椭球门的体积正比于 |S|^(1/2) * gamma^(m/2)。当滤波器发散时 P 变大，S 变大，门限体积急剧膨胀，会吞进大量杂波——这是关联失败的正反馈。对策：设置门限体积上限，或限制最大 P。</p>
+<h3 id="sec-64" class="">6.3 最近邻方法</h3>
+<p><strong>（1）全局最近邻（GNN）</strong></p>
+<p>对每个&quot;航迹-量测&quot;对计算马氏距离 d^2，在通过门限的组合中选出距离最小的一对，关联，然后移除这对，重复直到没有可行组合。这是<strong>贪心</strong>策略。</p>
+<p><strong>（2）贪心的问题</strong></p>
+<p>考虑两条航迹 T1、T2 和两个量测 z1、z2：</p>
+<pre class="code">代价：T1-z1 = 1, T1-z2 = 2, T2-z1 = 1.5, T2-z2 = 100</pre>
+<p>贪心先选 T1-z1（代价 1），剩下 T2-z2（代价 100），总代价 101。 最优是 T1-z2（2）+ T2-z1（1.5），总代价 3.5。</p>
+<p>贪心结果比最优差了近 30 倍。在目标密集、量测接近时，这种情况经常发生。</p>
+<p><strong>（3）独立最近邻（NN）</strong></p>
+<p>每条航迹独立选自己最近的量测，允许多条航迹选同一个量测。实现简单，但在目标密集时会造成&quot;多个航迹抢同一个量测&quot;，需要额外的冲突处理。适合目标稀疏的场景。</p>
+<h3 id="sec-65" class="">6.4 匈牙利算法：最优一对一关联</h3>
+<p><strong>（1）指派问题</strong></p>
+<p>一对一关联的标准表述：</p>
+<pre class="code">minimize   sum_(m,n) C(m,n) x(m,n)
+subject to sum_n x(m,n) = 1   对所有 m
+           sum_m x(m,n) = 1   对所有 n
+           x(m,n) in {0,1}</pre>
+<p>其中 C(m,n) 是航迹 m 与量测 n 的关联代价（本项目用马氏距离 d^2），不可行组合（未过门限）的代价设为 inf。</p>
+<p><strong>（2）为什么匈牙利算法是最优的</strong></p>
+<p>匈牙利算法利用指派问题的最优性条件（互补松弛定理）：如果存在行势 u_m、列势 v_n，使得所有约化代价</p>
+<pre class="code">cbar(m,n) = C(m,n) - u_m - v_n &gt;= 0</pre>
+<p>且匹配边上的约化代价为 0，则该匹配是最优的。算法通过不断调整势函数和增广匹配路径，最终满足这个条件。</p>
+<p><strong>（3）算法步骤（带势函数的最短增广路实现）</strong></p>
+<pre class="code">初始化：u = 每行最小代价, v = 0, p = 0（匹配数组）, way = 0
+
+对每一行 i = 1..M：
+    p(dummy) = i
+    j0 = dummy
+    minv = inf（每列的最小约化代价）
+    used = false
+    repeat:
+        used(j0) = true
+        i0 = p(j0)
+        对所有未使用的列 j:
+            cur = C(i0,j) - u(i0) - v(j)
+            若 cur &lt; minv(j): minv(j) = cur, way(j) = j0
+            记录使 minv 最小的列 j1
+        对所有列 j:
+            若 used(j): u(p(j)) += delta, v(j) -= delta
+            否则:       minv(j) -= delta
+        j0 = j1
+    until p(j0) == 0（找到未匹配的列）
+    沿 way 回溯，翻转匹配状态</pre>
+<p><strong>（4）复杂度</strong></p>
+<p>标准实现的复杂度为 O(M^2 N)（M 行 N 列，M &lt;= N）。对目标跟踪，M、N 通常小于 20，计算量可忽略。</p>
+<p><strong>（5）实现中的坑（真实经历）</strong></p>
+<p>本项目实现时踩过一个坑：<strong>列索引必须偏移一位</strong>。经典算法描述中列编号从 0 开始，0 号是虚拟列；MATLAB 数组从 1 开始，所以实际列 c = 1..N 要映射到数组下标 j = c+1，虚拟列是 j=1。漏掉这个偏移会导致增广路永远找不到未匹配列，程序死循环。若你要自己实现，务必用小规模测试矩阵验证（例如 C = [1 5 9; 2 3 1; 8 2 7]，最优匹配应为 (1,1)、(2,3)、(3,2)，总代价 4）。</p>
+<p><strong>（6）处理 inf 代价</strong></p>
+<p>不可行组合的代价设为 inf。实现时先把 inf 替换成一个大数（如有限最大值的 100 倍），求解后再把对 inf 位置的伪匹配剔除。本项目的 <code>hungarianAssign.m</code> 就是这么做的。</p>
+<p><strong>（7）匈牙利算法的局限</strong></p>
+<ul><li>只做一对一：一个量测不能同时给两条航迹（这是合理假设，单目标单帧只产生一个簇）；</li><li>不考虑关联的不确定性，只给出确定匹配；</li><li>目标密集、量测模糊时，硬决策容易出错（这正是 JPDA 要解决的）。</li></ul>
+<h3 id="sec-66" class="">6.5 概率数据关联：PDA 与 JPDA</h3>
+<p><strong>（1）PDA（Probabilistic Data Association）</strong></p>
+<p>用于单目标跟踪、杂波环境。PDA 不选择&quot;哪个量测属于目标&quot;，而是用所有门内量测的加权融合来更新：</p>
+<pre class="code">关联概率 beta_j = P(z_j 来自目标 | Z_k)</pre>
+<p>计算方式：</p>
+<pre class="code">beta_j = ( likelihood_j * Pd ) / ( sum_i likelihood_i * Pd + lambda_c )
+beta_0 = ( lambda_c ) / ( sum_i likelihood_i * Pd + lambda_c )</pre>
+<p>其中 likelihood_j = N(z_j; zhat, S) 是量测似然，Pd 是检测概率，lambda_c 是杂波密度，beta_0 是&quot;没有量测来自目标&quot;的概率。</p>
+<p>PDA 更新：</p>
+<pre class="code">xhat(+) = xhat(-) + K [ sum_j beta_j nu_j ]
+P(+) = (I-KH) P(-) (I-KH)^T
+     + K [ sum_j beta_j nu_j nu_j^T - nu_tilde nu_tilde^T ] K^T
+       + K R K^T</pre>
+<p>其中 nu_tilde = sum_j beta_j nu_j 是组合新息。第二项是 PDA 特有的&quot;协方差膨胀&quot;，反映了关联不确定性。</p>
+<p><strong>（2）JPDA（Joint Probabilistic Data Association）</strong></p>
+<p>多目标场景的扩展。对每个&quot;联合关联事件&quot;（每个量测分配给某个目标或杂波）计算概率，然后边缘化得到每个量测对每个目标的关联概率 beta_(j,k)：</p>
+<pre class="code">beta_(j,k) = sum_(所有把 z_j 分给航迹 k 的联合事件) P(event | Z_k)</pre>
+<p>联合事件的概率计算是组合问题（量测数增长时事件数指数增长），实际实现用&quot;可行事件枚举 + 剪枝&quot;。JPDA 的关键约束：</p>
+<ul><li>每个量测最多来自一个目标；</li><li>每个目标最多产生一个量测。</li></ul>
+<p><strong>（3）PDA/JPDA 与最近邻的对比</strong></p>
+<table><thead><tr><th>方法</th><th>关联方式</th><th>适合场景</th><th>计算量</th></tr></thead><tbody><tr><td>最近邻</td><td>硬决策，选一个</td><td>目标稀疏、杂波少</td><td>低</td></tr><tr><td>匈牙利</td><td>全局最优硬决策</td><td>目标中等密度</td><td>中</td></tr><tr><td>PDA</td><td>软决策，加权融合</td><td>单目标 + 密集杂波</td><td>中</td></tr><tr><td>JPDA</td><td>多目标软决策</td><td>多目标 + 密集杂波</td><td>高</td></tr></tbody></table>
+<p>本项目目标稀疏、杂波密度低，用匈牙利硬决策足够。若杂波密度提高（比如每帧上百个杂波点），应考虑升级到 JPDA。</p>
+<h3 id="sec-67" class="">6.6 MHT 与 PMBM：更复杂的多目标关联</h3>
+<p><strong>（1）MHT（Multiple Hypothesis Tracking）</strong></p>
+<p>核心思想：不立即做关联决策，而是保留多个候选关联假设，等后续几帧的信息积累后再做判决。</p>
+<pre class="code">假设树：每个节点代表一个可能的关联历史
+每次新量测到来，对每个现有假设扩展出多个分支
+用似然比评估每个假设的概率
+定期剪枝：删除概率过低的分支，合并相似分支</pre>
+<p>MHT 的优点是在目标交叉、暂时遮挡等困难场景下表现远好于单次决策方法。缺点是假设数指数增长，需要精细的剪枝和门控策略，工程实现复杂。</p>
+<p><strong>（2）PMBM（Poisson Multi-Bernoulli Mixture）</strong></p>
+<p>近年兴起的多目标跟踪框架，把多目标状态建模为&quot;泊松杂波过程 + 若干伯努利目标分量&quot;的混合。优点是数学上严谨地处理了目标新生、消失、漏检、杂波，且计算量可控。实现复杂度高，适合研究或高端应用。</p>
+<p><strong>（3）方法选择</strong></p>
+<pre class="code">目标是稀疏的、杂波少         -&gt; 最近邻 / 匈牙利（本项目）
+单目标、杂波密集            -&gt; PDA
+多目标、杂波密集、目标交叉   -&gt; JPDA
+强机动、遮挡频繁            -&gt; MHT
+学术级精度要求              -&gt; PMBM</pre>
+<h3 id="sec-68" class="">6.7 航迹管理</h3>
+<p>关联和滤波之外，还需要管理航迹的生命周期。</p>
+<p><strong>（1）航迹起始</strong></p>
+<ul><li><strong>立即起始</strong>：一个未关联量测就新建航迹。简单但杂波会产生大量假航迹。</li><li><strong>M-of-N 逻辑</strong>：连续 N 帧中至少 M 帧检测到目标才确认航迹。本项目用 2-of-2（连续 2 帧命中）。</li><li><strong>速度门控</strong>：新航迹的初速度必须在合理范围内（比如 |v| &lt; 20 m/s），否则丢弃。</li></ul>
+<p><strong>（2）航迹确认</strong></p>
+<p>暂定航迹（tentative）累计命中次数达到阈值后转为确认航迹（confirmed）。确认航迹才用于输出和评估。</p>
+<p><strong>（3）航迹删除</strong></p>
+<ul><li>暂定航迹连续 misses 帧未命中 -&gt; 删除；</li><li>确认航迹连续 misses 帧未命中 -&gt; 删除（本项目 misses = 5）；</li><li>航迹飞出观测区域 -&gt; 删除。</li></ul>
+<p><strong>（4）航迹合并与分裂</strong></p>
+<p>复杂场景需要处理两条航迹交叉后的合并、一条航迹因关联错误分裂成两条。本项目目标稀疏，不需要这些机制。</p>
+<p><strong>（5）航迹管理的工程考量</strong></p>
+<ul><li>删除阈值太小：目标短暂遮挡（被行人、车辆挡住）时航迹被误删；</li><li>删除阈值太大：假航迹长期存活，污染输出；</li><li>起航阈值太小：杂波频繁起假航迹；</li><li>起航阈值太大：真实目标起航延迟。</li></ul>
+<hr/>
+<h1 id="sec-69" class="part">第五篇 系统集成：完整处理链</h1>
+<h2 id="sec-70" class="chapter">第 7 章 把各个环节串起来</h2>
+<h3 id="sec-71" class="">7.1 完整流程图</h3>
+<pre class="code">目标真值 (px, py, vx, vy)
+      |
+      +-- 散射点展宽 + 检测概率 + 杂波 --&gt; 点迹 z = [r, theta, vr] + snr
+      |                                      |
+      |                                  DBSCAN（归一化 + 角度环绕）
+      |                                      |
+      |                          簇质心 mu(3x1) + 协方差 R(3x3)
+      |                                      |
+      +---------- 航迹预测 (F, Q) -------------+
+      |                                      |
+      |                 马氏距离 d^2 + chi^2 门限 -&gt; 代价矩阵
+      |                                      |
+      |                     匈牙利最优一对一关联
+      |                                      |
+      +---- EKF 更新 / 外推 --&gt; 航迹管理 --&gt; 评估与输出</pre>
+<h3 id="sec-72" class="">7.2 FMCW 量测模型（补充推导）</h3>
+<p><strong>（1）距离</strong></p>
+<p>线性调频连续波（锯齿波）发射频率：</p>
+<pre class="code">f_T(t) = f_0 + mu t,    mu = B / Tc</pre>
+<p>目标回波延时 tau = 2R/c，混频后差拍频率：</p>
+<pre class="code">fb = mu tau = 2 mu R / c   =&gt;   R = c fb / (2 mu)</pre>
+<p>距离分辨率：</p>
+<pre class="code">DeltaR = c / (2B)</pre>
+<p><strong>（2）角度</strong></p>
+<p>阵元间距 d，波长 lambda，相邻阵元相位差：</p>
+<pre class="code">phi = 2 pi d sin(theta) / lambda</pre>
+<p>阵列 FFT 估计 phi 后反解 theta。分辨率：</p>
+<pre class="code">Deltatheta ~= lambda / (N d cos(theta))</pre>
+<p><strong>（3）径向速度</strong></p>
+<p>相邻 chirp 间的相位变化（慢时间维）：</p>
+<pre class="code">Deltaphi = 4 pi vr Tc / lambda   =&gt;   vr = lambda Deltaphi / (4 pi Tc)</pre>
+<p>最大无模糊速度 vmax = lambda / (4 Tc)。</p>
+<p><strong>（4）为什么只测径向速度</strong></p>
+<p>多普勒效应只反映沿视线方向的相对运动。目标横向运动时，回波频率不变，vr = 0。这是单帧的物理限制，不是算法缺陷。</p>
+<h3 id="sec-73" class="">7.3 伪速度的偏差与可观测性</h3>
+<p>新航迹初始化时，把极坐标量测转成笛卡尔状态：</p>
+<pre class="code">px = r cos(theta),   py = r sin(theta)
+vhat_x = vr cos(theta),   vhat_y = vr sin(theta)</pre>
+<p>真实速度分解：</p>
+<pre class="code">v = vr er + vt etheta
+er = (cos(theta), sin(theta))^T
+etheta = (-sin(theta), cos(theta))^T</pre>
+<p>伪速度只用了 vr er，丢失了切向分量 vt etheta。当目标横向运动时，伪速度有明显的系统性偏差。</p>
+<p><strong>处理方式</strong>：</p>
+<ol><li>初始化时用伪速度作为起点，但附加较大的初值协方差（cfg.pInitVelExtra = 1.5 m/s）；</li><li>后续 EKF 通过多帧角度变化逐步观察出切向速度——当目标位置相对雷达的角度在变化时，角度量测就携带了切向速度信息；</li><li>若目标几乎沿视线方向运动（角度几乎不变），切向速度不可观测，估计会保持较大的不确定度，这是合理的。</li></ol>
+<p><strong>可观测性的数学解释</strong>：量测雅可比 H 的第三行包含 px/r、py/r，只有当视线方向随时间变化时，H 的不同行才能提供关于 vx、vy 的独立约束。若视线固定，H 的前两行对 vx、vy 的偏导为零，第三行只能约束 vx、vy 在视线方向的投影，垂直方向的分量不可观测。</p>
+<h3 id="sec-74" class="">7.4 仿真设置</h3>
+<table><thead><tr><th>项目</th><th>取值</th></tr></thead><tbody><tr><td>扫描周期</td><td>0.1 s</td></tr><tr><td>帧数</td><td>60</td></tr><tr><td>目标数</td><td>3</td></tr><tr><td>目标初值</td><td>(20,-5), (35,12), (50,-18) m</td></tr><tr><td>目标速度</td><td>(1.0,0.2), (-0.6,-0.3), (0.2,0.8) m/s</td></tr><tr><td>每目标散射点</td><td>9-12 个/帧</td></tr><tr><td>检测概率</td><td>0.95</td></tr><tr><td>平均杂波</td><td>20 个/帧</td></tr><tr><td>量测噪声</td><td>sigma_r=0.15 m, sigma_theta=0.3 deg, sigma_vr=0.12 m/s</td></tr><tr><td>DBSCAN</td><td>eps=1.5, minPts=5</td></tr><tr><td>过程噪声</td><td>sqrt(q) = 0.6 m/s^2</td></tr><tr><td>关联门限</td><td>chi^2(3, 0.99) = 11.345</td></tr><tr><td>航迹确认/删除</td><td>2 次命中确认 / 5 次丢失删除</td></tr></tbody></table>
+<h3 id="sec-75" class="">7.5 实测结果</h3>
+<pre class="code">最终确认航迹数: 3 / 目标数 3
+
+目标1 (匹配59帧): 位置 RMSE 0.068 m, 速度 RMSE 0.128 m/s
+目标2 (匹配59帧): 位置 RMSE 0.101 m, 速度 RMSE 0.142 m/s
+目标3 (匹配59帧): 位置 RMSE 0.143 m, 速度 RMSE 0.296 m/s</pre>
+<p>分析：</p>
+<ul><li>三目标全部正确起航并维持 59/60 帧；</li><li>目标 3 速度误差略大，因为它横向速度最大（vy = 0.8 m/s），而单雷达对切向速度的可观测性最弱——这是第 7.3 节所述的物理限制；</li><li>位置 RMSE 在 0.07-0.14 m，与距离分辨率（约 0.15 m）同量级，说明滤波器充分发挥了量测精度。</li></ul>
+<h3 id="sec-76" class="">7.6 评估指标</h3>
+<p><strong>（1）RMSE</strong></p>
+<pre class="code">RMSE_pos = sqrt( (1/N) sum_k [ (phat_x - px)^2 + (phat_y - py)^2 ] )
+RMSE_vel = sqrt( (1/N) sum_k [ (vhat_x - vx)^2 + (vhat_y - vy)^2 ] )</pre>
+<p><strong>（2）NIS（归一化新息平方）</strong></p>
+<pre class="code">NIS_k = nu_k^T S_k^(-1) nu_k</pre>
+<p>若滤波器一致，NIS 的均值应约等于量测维数 m = 3。持续偏大说明 Q/R 低估，持续偏小说明 Q/R 高估。</p>
+<p><strong>（3）航迹正确率</strong></p>
+<p>正确关联到真值的帧数 / 总帧数。本项目为 59/60。</p>
+<p><strong>（4）聚类准确率与虚警率</strong></p>
+<p>目标散射点被正确聚到一起的比例；杂波被误判为簇内点的比例。</p>
+<hr/>
+<h1 id="sec-77" class="part">第六篇 工程实现</h1>
+<h2 id="sec-78" class="chapter">第 8 章 从 MATLAB 到嵌入式</h2>
+<h3 id="sec-79" class="">8.1 计算量分析</h3>
+<p>每帧的主要运算：</p>
+<table><thead><tr><th>环节</th><th>复杂度</th><th>典型开销</th></tr></thead><tbody><tr><td>DBSCAN 距离矩阵</td><td>O(n^2)</td><td>n = 50 点时 2500 次距离计算</td></tr><tr><td>匈牙利关联</td><td>O(M^2 N)</td><td>M=N=5 时约 125 次</td></tr><tr><td>EKF（每航迹）</td><td>O(n^3) 矩阵求逆</td><td>状态 4 维、量测 3 维，约几百次乘加</td></tr><tr><td>簇协方差</td><td>O(k d^2)</td><td>每簇 10 点、3 维</td></tr></tbody></table>
+<p>在几百 MHz 的 DSP 上，每帧百点量级完全可行。瓶颈通常是 DBSCAN 的 O(n^2)，点数上千时需要 KD-tree 或网格哈希加速。</p>
+<h3 id="sec-80" class="">8.2 数值稳定性</h3>
+<p><strong>（1）用 Joseph 形式更新协方差</strong></p>
+<pre class="code">P(+) = (I-KH) P(-) (I-KH)^T + K R K^T</pre>
+<p>比 (I-KH)P(-) 数值稳定得多，即使 K 有误差也保持对称正定。</p>
+<p><strong>（2）矩阵求逆用 Cholesky 分解</strong></p>
+<p>S 是 3x3 对称正定矩阵。定点实现时用 Cholesky 分解 S = L L^T，然后解两个三角方程得到 K，避免显式求逆：</p>
+<pre class="code">解 L Y = H P(-)^T  得到 Y
+解 L^T K^T = Y     得到 K</pre>
+<p><strong>（3）对称化与对角加载</strong></p>
+<p>每帧对 P、S 做 (A + A^T)/2 对称化；若 Cholesky 分解失败，加一个小对角量：</p>
+<pre class="code">R = R + 1e-6 * trace(R)/3 * I</pre>
+<h3 id="sec-81" class="">8.3 定点化考量</h3>
+<p><strong>（1）状态量分别定标</strong></p>
+<p>位置（几十米）和速度（几 m/s）动态范围不同，Q 里还有 T^4 这样的小量。建议 px/py/vx/vy 分别选 Q 格式，避免溢出和精度浪费。</p>
+<p><strong>（2）小量用移位实现</strong></p>
+<p>F 中的 T、Q 中的 T^2/T^3/T^4 都是小常数，可以用定点移位近似。</p>
+<p><strong>（3）平方根滤波</strong></p>
+<p>对长期运行的嵌入式系统，考虑 UD 分解或平方根卡尔曼滤波，直接维护 P 的 Cholesky 因子，从根本上避免 P 失去正定性。</p>
+<p><strong>（4）避免过度计算</strong></p>
+<p>匈牙利算法只在 M、N 都大于 1 时才需要调用；单目标单量测直接关联即可。</p>
+<h3 id="sec-82" class="">8.4 常见坑与排查</h3>
+<table><thead><tr><th>现象</th><th>可能原因</th><th>排查方法</th></tr></thead><tbody><tr><td>航迹跟丢</td><td>Q 太小跟不上机动</td><td>加大 qAcc，看 NIS</td></tr><tr><td>航迹抖动</td><td>R 太小或 Q 太大</td><td>加大 R，减小 qAcc</td></tr><tr><td>关联错误</td><td>门限太宽或太窄</td><td>调整 gateProb，打印 d^2</td></tr><tr><td>假航迹多</td><td>起航阈值太低</td><td>提高 nConfirmHits</td></tr><tr><td>DBSCAN 聚不出簇</td><td>eps 太小或尺度不对</td><td>画 k-距离图，检查归一化</td></tr><tr><td>滤波器发散</td><td>P 失去正定</td><td>用 Joseph 形式 + 对称化</td></tr><tr><td>匈牙利死循环</td><td>列索引偏移错误</td><td>用测试矩阵验证</td></tr></tbody></table>
+<h3 id="sec-83" class="">8.5 扩展方向</h3>
+<pre class="code">目标机动       -&gt; IMM（CV + CA 多模型交互）
+杂波密集       -&gt; JPDA
+目标交叉       -&gt; MHT
+强非线性       -&gt; UKF / 粒子滤波
+密度不均       -&gt; HDBSCAN 替代 DBSCAN
+多雷达融合     -&gt; 量测维数扩展，或异步融合
+分类信息       -&gt; 量测里加 RCS/微多普勒特征</pre>
+<hr/>
+<h2 id="sec-84" class="chapter">附录 A：代码与文档对照表</h2>
+<table><thead><tr><th>文档章节</th><th>对应代码</th></tr></thead><tbody><tr><td>2.6 卡尔曼流程</td><td><code>ekfPredict.m</code>, <code>ekfUpdatePolar.m</code></td></tr><tr><td>3.1 过程噪声 Q</td><td><code>ekfPredict.m</code> 中的 Q 矩阵</td></tr><tr><td>4.4 极坐标雅可比</td><td><code>polarMeasJacobian.m</code></td></tr><tr><td>4.7 UKF</td><td><code>ukfPolar.m</code>, <code>polarMeasure.m</code></td></tr><tr><td>4.8 粒子滤波</td><td><code>pfPolar.m</code>, <code>polarMeasure.m</code></td></tr><tr><td>4.8.2 三滤波器对比</td><td><code>main_compare_filters.m</code></td></tr><tr><td>5.4 DBSCAN</td><td><code>dbscanPolar.m</code></td></tr><tr><td>5.5 归一化距离</td><td><code>dbscanPolar.m</code> 的 scale 参数</td></tr><tr><td>5.6 簇到量测</td><td><code>clusterToMeasurement.m</code></td></tr><tr><td>6.2 卡方门限</td><td><code>chi2Threshold.m</code>, <code>innovationPolar.m</code></td></tr><tr><td>6.4 匈牙利算法</td><td><code>hungarianAssign.m</code></td></tr><tr><td>6.7 航迹管理</td><td><code>main_demo.m</code> 主循环</td></tr><tr><td>7.3 伪速度初值</td><td><code>initTrackFromPolar.m</code></td></tr></tbody></table>
+<h2 id="sec-85" class="chapter">附录 B：常用公式速查</h2>
+<pre class="code">卡尔曼增益：    K = P(-) H^T (H P(-) H^T + R)^(-1)
+状态更新：      xhat(+) = xhat(-) + K (z - H xhat(-))
+协方差更新：    P(+) = (I-KH) P(-) (I-KH)^T + K R K^T
+CV 状态转移：   F = [1 0 T 0; 0 1 0 T; 0 0 1 0; 0 0 0 1]
+CV 过程噪声：   Q = q [T^4/4 0 T^3/2 0; 0 T^4/4 0 T^3/2; T^3/2 0 T^2 0; 0 T^3/2 0 T^2]
+极坐标量测：    z = [sqrt(px^2+py^2), atan2(py,px), (px vx+py vy)/r]^T
+马氏距离：      d^2 = nu^T S^(-1) nu,  S = H P H^T + R
+chi^2 门限：    d^2 &lt;= 11.345 (m=3, P=0.99)
+DBSCAN 距离：   d^2 = [(dr)/sr]^2 + [wrap_pi(dtheta)/stheta]^2 + [(dvr)/sv]^2
+加权质心：      mu = sum(w_i z_i) / sum(w_i)
+簇协方差：      R = alpha S + (1-alpha) R0
+伪速度：        vhat_x = vr cos(theta), vhat_y = vr sin(theta)
+
+UKF sigma 点：  lambda = alpha^2 (n+kappa) - n,  c = n + lambda
+                chi_0 = xhat,  chi_i = xhat +/- (sqrt(c P))_i
+                W_0^m = lambda/c,  W_0^c = lambda/c + (1-alpha^2+beta)
+                W_i^m = W_i^c = 1/(2c)
+UKF 量测对齐：  zi(2) = z(2) + wrap_pi(zi(2) - z(2))
+UKF 更新：      K = Cxz S^(-1),  P(+) = P(-) - K S K^T
+PF 权重：       w_i &lt;- w_i exp(-0.5 nu_i^T R^(-1) nu_i),  再归一化
+PF 有效粒子数： Neff = 1 / sum(w_i^2),  Neff &lt; N/2 时重采样</pre>
+<h2 id="sec-86" class="chapter">附录 C：参考资料</h2>
+<ol><li>Kalman, R.E., &quot;A New Approach to Linear Filtering and Prediction Problems&quot;, 1960 — 卡尔曼滤波的原始论文。</li><li>Bar-Shalom, Y., Li, X.R., &quot;Multitarget-Multisensor Tracking: Principles and Techniques&quot; — 多目标跟踪的经典教材。</li><li>Bar-Shalom, Y., Willems, P., &quot;Target Tracking with Applications to Airborne Sensor Systems&quot; — Q 模型与 IMM 的详细推导。</li><li>Ester, M. et al., &quot;A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise&quot;, 1996 — DBSCAN 原始论文。</li><li>Ankerst, M. et al., &quot;OPTICS: Ordering Points To Identify the Clustering Structure&quot;, 1999。</li><li>Campello, R. et al., &quot;Density-Based Clustering Based on Hierarchical Density Estimates&quot;, 2013 — HDBSCAN。</li><li>Julier, S., Uhlmann, J., &quot;Unscented Filtering and Nonlinear Estimation&quot;, 2004 — UKF。</li><li>Fortmann, T., Bar-Shalom, Y., Scheffe, M., &quot;Sonar Tracking of Multiple Targets Using Joint Probabilistic Data Association&quot;, 1983 — JPDA。</li><li>Reid, J., &quot;An Algorithm for Tracking Multiple Targets&quot;, 1979 — MHT 原始论文。</li><li>Mahalanobis, P.C., &quot;On the Generalized Distance in Statistics&quot;, 1936 — 马氏距离原始论文。</li></ol>
+<hr/>
+<p><strong>文档结束。</strong></p>
+<p>配套代码位于同目录：运行 <code>main_demo</code> 复现本文所有数值结果；运行 <code>export_figures</code> 导出四张结果图。</p>
+</body>
+</html>
